@@ -795,6 +795,48 @@ export default function TranslationPractice() {
   const [evaluation, setEvaluation] = useState(null);
   const [fallbackNotice, setFallbackNotice] = useState('');
 
+  const getQueueSignature = (topic = selectedTopic, len = selectedLength) =>
+    `${topic}::${len}`;
+
+  const [exerciseQueue, setExerciseQueue] = useState(() => {
+    try {
+      const saved = localStorage.getItem('b1_translation_exercise_queue');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (
+          parsed &&
+          parsed.signature === getQueueSignature(selectedTopic, selectedLength) &&
+          Array.isArray(parsed.items)
+        ) {
+          return parsed.items;
+        }
+      }
+    } catch (e) {}
+    return [];
+  });
+  const [isPrefetching, setIsPrefetching] = useState(false);
+
+  const exerciseQueueRef = useRef(exerciseQueue);
+  const queueSignatureRef = useRef(getQueueSignature(selectedTopic, selectedLength));
+  const isPrefetchingRef = useRef(false);
+
+  const saveExerciseQueue = (items, signatureOverride) => {
+    const sig = signatureOverride || queueSignatureRef.current;
+    exerciseQueueRef.current = items;
+    setExerciseQueue(items);
+    try {
+      localStorage.setItem('b1_translation_exercise_queue', JSON.stringify({ signature: sig, items }));
+    } catch (e) {}
+  };
+
+  useEffect(() => {
+    const nextSig = getQueueSignature(selectedTopic, selectedLength);
+    if (nextSig !== queueSignatureRef.current) {
+      queueSignatureRef.current = nextSig;
+      saveExerciseQueue([], nextSig);
+    }
+  }, [selectedTopic, selectedLength]);
+
   // Weighted Topic Deck & Anti-Repetition States
   const [topicWeights, setTopicWeights] = useState(() => {
     try {
@@ -843,11 +885,24 @@ export default function TranslationPractice() {
 
   const [showDeckModal, setShowDeckModal] = useState(false);
 
+  const deckRemainingRef = useRef(deckRemaining);
+  const topicWeightsRef = useRef(topicWeights);
+  const topicHistoryRef = useRef(topicHistory);
+  const recentHistoryRef = useRef(recentHistory);
+
+  useEffect(() => { exerciseQueueRef.current = exerciseQueue; }, [exerciseQueue]);
+  useEffect(() => { deckRemainingRef.current = deckRemaining; }, [deckRemaining]);
+  useEffect(() => { topicWeightsRef.current = topicWeights; }, [topicWeights]);
+  useEffect(() => { topicHistoryRef.current = topicHistory; }, [topicHistory]);
+  useEffect(() => { recentHistoryRef.current = recentHistory; }, [recentHistory]);
+
   // Deck Management Helpers
   const handleRefillDeck = (customWeights = topicWeights) => {
     const refilled = { ...customWeights };
+    deckRemainingRef.current = refilled;
     setDeckRemaining(refilled);
     localStorage.setItem('b1_translation_deck_remaining', JSON.stringify(refilled));
+    saveExerciseQueue([]);
   };
 
   const [tempTopicWeights, setTempTopicWeights] = useState({ ...DEFAULT_TOPIC_WEIGHTS });
@@ -920,6 +975,7 @@ export default function TranslationPractice() {
   };
 
   const handleSaveTopicWeightsModal = (shouldRefill = false) => {
+    topicWeightsRef.current = tempTopicWeights;
     setTopicWeights(tempTopicWeights);
     localStorage.setItem('b1_translation_topic_weights', JSON.stringify(tempTopicWeights));
 
@@ -931,9 +987,11 @@ export default function TranslationPractice() {
         Object.keys(tempTopicWeights).forEach(tId => {
           next[tId] = Math.min(tempTopicWeights[tId] ?? 0, next[tId] ?? (tempTopicWeights[tId] ?? 0));
         });
+        deckRemainingRef.current = next;
         localStorage.setItem('b1_translation_deck_remaining', JSON.stringify(next));
         return next;
       });
+      saveExerciseQueue([]);
     }
     setShowDeckModal(false);
   };
@@ -1129,77 +1187,9 @@ const capitalizeSentenceStart = (text) => {
 
     setUserTranslation('');
     setEvaluation(null);
-    setIsGenerating(true);
     setFallbackNotice('');
 
-    const targetTopicObj = TRANSLATION_TOPICS.find(t => t.id === topicId) || TRANSLATION_TOPICS[0];
-    const targetLengthObj = SENTENCE_LENGTHS.find(l => l.id === lengthId) || SENTENCE_LENGTHS[0];
-
     const isMixed = topicId === 'mixed';
-    let effectiveTopicObj = targetTopicObj;
-    let effectiveSubFocus = null;
-
-    if (isMixed) {
-      let activeDeck = { ...deckRemaining };
-      let eligible = SYLLABUS_TOPICS.filter(t => (activeDeck[t.id] || 0) > 0);
-
-      // Auto-refill deck from topicWeights if exhausted
-      if (eligible.length === 0) {
-        activeDeck = { ...topicWeights };
-        eligible = SYLLABUS_TOPICS.filter(t => (activeDeck[t.id] || 0) > 0);
-        if (eligible.length === 0) {
-          eligible = SYLLABUS_TOPICS;
-        }
-      }
-
-      // Weighted random pick from remaining quota
-      let totalWeight = 0;
-      eligible.forEach(t => {
-        totalWeight += Math.max(1, activeDeck[t.id] || 1);
-      });
-
-      let rand = Math.random() * totalWeight;
-      effectiveTopicObj = eligible[0];
-      for (const t of eligible) {
-        const w = Math.max(1, activeDeck[t.id] || 1);
-        if (rand < w) {
-          effectiveTopicObj = t;
-          break;
-        }
-        rand -= w;
-      }
-
-      // Decrement counter for selected topic in deck
-      const updatedDeck = {
-        ...activeDeck,
-        [effectiveTopicObj.id]: Math.max(0, (activeDeck[effectiveTopicObj.id] || 1) - 1)
-      };
-      setDeckRemaining(updatedDeck);
-      localStorage.setItem('b1_translation_deck_remaining', JSON.stringify(updatedDeck));
-
-      effectiveSubFocus = getNextSubFocus(effectiveTopicObj.id);
-    } else {
-      // If a specific topic is practiced directly, also decrement its deck quota if available
-      setDeckRemaining(prev => {
-        const cur = prev[topicId] || 0;
-        if (cur > 0) {
-          const next = { ...prev, [topicId]: cur - 1 };
-          localStorage.setItem('b1_translation_deck_remaining', JSON.stringify(next));
-          return next;
-        }
-        return prev;
-      });
-
-      effectiveSubFocus = getNextSubFocus(topicId);
-    }
-
-    const displayTopicName = isMixed
-      ? `🎲 Mixed B1 • ${effectiveTopicObj.label}`
-      : effectiveTopicObj.label;
-
-    // Pick randomized variation vectors (Scenario domain, rhetorical style)
-    const randomScenario = SCENARIO_DOMAINS[Math.floor(Math.random() * SCENARIO_DOMAINS.length)];
-    const randomPerspective = PERSPECTIVE_STYLES[Math.floor(Math.random() * PERSPECTIVE_STYLES.length)];
 
     // Curated offline selection helper that respects topic rotation and length filtering
     const pickOfflineExercise = (targetTopicId, isMixedMode = false) => {
@@ -1221,10 +1211,10 @@ const capitalizeSentenceStart = (text) => {
         }
       }
 
-      const targetTopicList = topicHistory[targetTopicId] || [];
+      const targetTopicList = topicHistoryRef.current[targetTopicId] || [];
       const unvisited = filtered.filter(ex => 
         !targetTopicList.some(h => (typeof h === 'string' ? h : h.english || '').startsWith(ex.english)) &&
-        !recentHistory.some(h => (typeof h === 'string' ? h : h.english || '').startsWith(ex.english))
+        !recentHistoryRef.current.some(h => (typeof h === 'string' ? h : h.english || '').startsWith(ex.english))
       );
       const pool = unvisited.length > 0 ? unvisited : filtered;
       const selected = pool[Math.floor(Math.random() * pool.length)];
@@ -1233,7 +1223,6 @@ const capitalizeSentenceStart = (text) => {
           ? `${selected.english} [Grammar: ${selected.grammarFocus}]`
           : selected.english;
 
-        // Update topic-specific history
         const updatedTopicList = [
           historyEntry,
           ...targetTopicList.filter(s => {
@@ -1242,20 +1231,21 @@ const capitalizeSentenceStart = (text) => {
           })
         ].slice(0, 10);
         const nextTopicHistory = {
-          ...topicHistory,
+          ...topicHistoryRef.current,
           [targetTopicId]: updatedTopicList
         };
+        topicHistoryRef.current = nextTopicHistory;
         setTopicHistory(nextTopicHistory);
         localStorage.setItem('b1_translation_topic_history', JSON.stringify(nextTopicHistory));
 
-        // Update global recent history
         const nextHist = [
           historyEntry,
-          ...recentHistory.filter(s => {
+          ...recentHistoryRef.current.filter(s => {
             const sText = typeof s === 'string' ? s : (s.english || '');
             return !sText.startsWith(selected.english);
           })
         ].slice(0, 10);
+        recentHistoryRef.current = nextHist;
         setRecentHistory(nextHist);
         localStorage.setItem('b1_translation_history', JSON.stringify(nextHist));
 
@@ -1272,11 +1262,134 @@ const capitalizeSentenceStart = (text) => {
 
     // If no API key is provided, choose from curated offline collection
     if (!apiKey) {
-      const pick = pickOfflineExercise(isMixed ? effectiveTopicObj.id : topicId, isMixed);
+      let offlineTopicId = topicId;
+      if (isMixed) {
+        let activeDeck = { ...deckRemainingRef.current };
+        let eligible = SYLLABUS_TOPICS.filter(t => (activeDeck[t.id] || 0) > 0);
+        if (eligible.length === 0) {
+          activeDeck = { ...topicWeightsRef.current };
+          eligible = SYLLABUS_TOPICS.filter(t => (activeDeck[t.id] || 0) > 0);
+          if (eligible.length === 0) eligible = SYLLABUS_TOPICS;
+        }
+        const picked = eligible[Math.floor(Math.random() * eligible.length)];
+        offlineTopicId = picked.id;
+        activeDeck[offlineTopicId] = Math.max(0, (activeDeck[offlineTopicId] || 1) - 1);
+        deckRemainingRef.current = activeDeck;
+        setDeckRemaining(activeDeck);
+        localStorage.setItem('b1_translation_deck_remaining', JSON.stringify(activeDeck));
+      }
+      const pick = pickOfflineExercise(offlineTopicId, isMixed);
       setCurrentExercise(pick);
       setIsGenerating(false);
       return;
     }
+
+    const targetSig = getQueueSignature(topicId, lengthId);
+    if (targetSig !== queueSignatureRef.current) {
+      queueSignatureRef.current = targetSig;
+      saveExerciseQueue([], targetSig);
+    }
+
+    // Instant 0ms swap from localStorage backlog when >= 1 exercise is buffered
+    if (exerciseQueueRef.current.length >= 1) {
+      const nextEx = exerciseQueueRef.current[0];
+      const rest = exerciseQueueRef.current.slice(1);
+      saveExerciseQueue(rest, targetSig);
+      setCurrentExercise(nextEx);
+      setIsGenerating(false);
+
+      if (rest.length < 4) {
+        prefetchExercisesInBackground(3, topicId, lengthId);
+      }
+      return;
+    }
+
+    // Cold start (queue empty): generate 6 exercises at once (show 1, buffer 5)
+    setIsGenerating(true);
+    try {
+      const batch = await fetchExerciseBatch(6, topicId, lengthId, false);
+      const nextEx = batch[0];
+      const rest = batch.slice(1);
+      if (queueSignatureRef.current === targetSig) {
+        saveExerciseQueue(rest, targetSig);
+      }
+      setCurrentExercise(nextEx);
+    } catch (err) {
+      console.error("Failed to generate exercise with Gemini:", err);
+      const pick = pickOfflineExercise(isMixed ? SYLLABUS_TOPICS[0].id : topicId, isMixed);
+      setCurrentExercise(pick);
+      setFallbackNotice("⚠️ Offline-Übung geladen, da keine Verbindung zu Gemini möglich war.");
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  // Batch generator for Translation exercises (used for 6-exercise cold start and 3-exercise background refills)
+  const fetchExerciseBatch = async (count = 6, topicId = selectedTopic, lengthId = selectedLength, isBackground = false) => {
+    const targetTopicObj = TRANSLATION_TOPICS.find(t => t.id === topicId) || TRANSLATION_TOPICS[0];
+    const targetLengthObj = SENTENCE_LENGTHS.find(l => l.id === lengthId) || SENTENCE_LENGTHS[0];
+    const isMixed = topicId === 'mixed';
+
+    let activeDeck = { ...deckRemainingRef.current };
+    const weights = topicWeightsRef.current;
+
+    const usedScenarioDomains = new Set();
+    const usedPerspectives = new Set();
+    const itemsMeta = [];
+
+    for (let i = 0; i < count; i++) {
+      let effectiveTopicObj = targetTopicObj;
+      if (isMixed) {
+        let eligible = SYLLABUS_TOPICS.filter(t => (activeDeck[t.id] || 0) > 0);
+        if (eligible.length === 0) {
+          activeDeck = { ...weights };
+          eligible = SYLLABUS_TOPICS.filter(t => (activeDeck[t.id] || 0) > 0);
+          if (eligible.length === 0) eligible = SYLLABUS_TOPICS;
+        }
+        let totalWeight = 0;
+        eligible.forEach(t => {
+          totalWeight += Math.max(1, activeDeck[t.id] || 1);
+        });
+        let rand = Math.random() * totalWeight;
+        effectiveTopicObj = eligible[0];
+        for (const t of eligible) {
+          const w = Math.max(1, activeDeck[t.id] || 1);
+          if (rand < w) {
+            effectiveTopicObj = t;
+            break;
+          }
+          rand -= w;
+        }
+        activeDeck[effectiveTopicObj.id] = Math.max(0, (activeDeck[effectiveTopicObj.id] || 1) - 1);
+      } else {
+        if ((activeDeck[topicId] || 0) > 0) {
+          activeDeck[topicId] = Math.max(0, activeDeck[topicId] - 1);
+        }
+      }
+
+      const subFocus = getNextSubFocus(effectiveTopicObj.id);
+      const availDomains = SCENARIO_DOMAINS.filter(d => !usedScenarioDomains.has(d.domain));
+      const domainPool = availDomains.length > 0 ? availDomains : SCENARIO_DOMAINS;
+      const scenario = domainPool[Math.floor(Math.random() * domainPool.length)];
+      usedScenarioDomains.add(scenario.domain);
+
+      const availPersp = PERSPECTIVE_STYLES.filter(p => !usedPerspectives.has(p));
+      const perspPool = availPersp.length > 0 ? availPersp : PERSPECTIVE_STYLES;
+      const perspective = perspPool[Math.floor(Math.random() * perspPool.length)];
+      usedPerspectives.add(perspective);
+
+      itemsMeta.push({
+        effectiveTopicObj,
+        subFocus,
+        scenario,
+        perspective,
+        displayTopicName: isMixed ? `🎲 Mixed B1 • ${effectiveTopicObj.label}` : effectiveTopicObj.label
+      });
+    }
+
+    deckRemainingRef.current = activeDeck;
+    setDeckRemaining(activeDeck);
+    localStorage.setItem('b1_translation_deck_remaining', JSON.stringify(activeDeck));
 
     const lengthInstruction = lengthId === 'auto'
       ? "Sentence Length: Natural B1 length (approx. 10 to 18 words). Keep nouns familiar and everyday; ensure challenge comes from grammatical structure."
@@ -1288,10 +1401,12 @@ const capitalizeSentenceStart = (text) => {
             : 'Must be a longer multi-clause sentence between 17 and 26 words long. CRITICAL: Sentence length MUST come purely from grammatical complexity (such as multi-clause subordination, relative clauses, connectors, infinitive clauses with "um...zu"), NEVER from uncommon, difficult, or specialized nouns!'
         }`;
 
-    // Topic-specific last 10 questions for effective anti-repetition
-    const targetTopicKey = effectiveTopicObj.id;
-    const currentTopicList = (topicHistory[targetTopicKey] || []).slice(0, 10);
-    const otherRecentList = recentHistory
+    const uniqueTopicIds = Array.from(new Set(itemsMeta.map(m => m.effectiveTopicObj.id)));
+    const currentTopicList = Array.from(new Set(
+      uniqueTopicIds.flatMap(tid => (topicHistoryRef.current[tid] || []).slice(0, 5))
+    )).slice(0, 10);
+
+    const otherRecentList = recentHistoryRef.current
       .filter(s => {
         const sText = typeof s === 'string' ? s : (s.english || '');
         return !currentTopicList.some(ts => {
@@ -1302,8 +1417,8 @@ const capitalizeSentenceStart = (text) => {
       .slice(0, Math.max(0, 10 - currentTopicList.length));
 
     const recentAvoidBlock = (currentTopicList.length > 0 || otherRecentList.length > 0)
-      ? `\nCRITICAL ANTI-REPETITION CONSTRAINT FOR TOPIC "${effectiveTopicObj.label.toUpperCase()}":
-${currentTopicList.length > 0 ? `PREVIOUS 10 EXERCISES SPECIFICALLY FOR THIS TOPIC (${effectiveTopicObj.label}):
+      ? `\nCRITICAL ANTI-REPETITION CONSTRAINT:
+${currentTopicList.length > 0 ? `PREVIOUS EXERCISES FOR THESE TOPICS:
 ${currentTopicList.map((s, idx) => {
   const str = typeof s === 'string' ? s : (s.english || JSON.stringify(s));
   return `  ${idx + 1}. "${str}"`;
@@ -1313,155 +1428,174 @@ ${otherRecentList.map((s, idx) => {
   const str = typeof s === 'string' ? s : (s.english || JSON.stringify(s));
   return `  • "${str}"`;
 }).join('\n')}` : ''}
-MANDATORY DIVERSITY RULE: You MUST choose an entirely DIFFERENT scenario, different subjects, different verbs, and a different grammatical angle from all above!\n`
+MANDATORY DIVERSITY RULE: Choose entirely DIFFERENT scenarios, subjects, and verbs from all above, AND ensure all ${count} exercises in this batch are distinct from each other!\n`
       : '';
 
-    const systemInstruction = `You are an expert German teacher creating varied, dynamic B1 Goethe/Telc certification translation exercises.
-The user wants to practice translating an English sentence into natural, grammatically correct German at B1 level.
+    const exerciseSpecs = itemsMeta.map((m, idx) => `EXERCISE ${idx + 1}:
+- Primary Topic: "${m.effectiveTopicObj.label}" (${m.effectiveTopicObj.desc})
+- topicName: "${m.displayTopicName}"
+${m.subFocus ? `- Mandatory Grammar Nuance: "${m.subFocus}"` : ''}
+- Scenario Domain: "${m.scenario.domain}" (Aspects: ${m.scenario.details})
+- Perspective: "${m.perspective}"`).join('\n\n');
 
-Topic required: "${effectiveTopicObj.label}: ${effectiveTopicObj.desc}".
-${effectiveSubFocus ? `Specific Grammar Nuance to test: "${effectiveSubFocus}".` : ''}
-${isMixed ? `CRITICAL "MIXED B1" ROTATION MANDATE: Although the user selected "Mixed B1", this generation MUST specifically and unambiguously test "${effectiveTopicObj.label}" (${effectiveTopicObj.desc}). Do not generate a generic sentence; strictly enforce the grammatical structure of "${effectiveTopicObj.label}".` : ''}
-Required Scenario Domain: "${randomScenario.domain}" (Aspects: ${randomScenario.details}).
-Required Sentence Style / Perspective: "${randomPerspective}".
+    const schemaItems = itemsMeta.map((m, idx) => `    {
+      "english": "English sentence ${idx + 1} here",
+      "topicName": "${m.displayTopicName}",
+      "lengthType": "${lengthId}",
+      "scenarioDomain": "${m.scenario.domain}",
+      "grammarFocus": "Brief German explanation of what grammar pattern is being tested in exercise ${idx + 1}",
+      "hints": [
+        { "english": "difficult word or verb", "german": "der/die/das ... or verb (mit Präposition)" }
+      ],
+      "referenceTranslations": [
+        "Ideal German translation 1",
+        "Alternative valid German translation 2"
+      ]
+    }`).join(',\n');
+
+    const systemInstruction = `You are an expert German teacher creating ${count} varied, dynamic B1 Goethe/Telc certification translation exercises in one batch.
+The user wants to practice translating English sentences into natural, grammatically correct German at B1 level.
 
 CRITICAL VOCABULARY & GRAMMAR EMPHASIS (APPLIES TO ALL TOPICS, ESPECIALLY FOR MEDIUM & LONG SENTENCES):
 1. NO DIFFICULT OR UNCOMMON NOUNS:
-   - Absolutely DO NOT use rare, obscure, technical, bureaucratic, academic, or uncommon compound nouns (e.g., avoid "Wohnungsgeberbestätigung", "Feinstaubemissionsgrenzwert", "Arbeitsvermittlungsstelle", "Mietminderungsanzeige", "Sondervorschrift", etc.).
+   - Absolutely DO NOT use rare, obscure, technical, bureaucratic, academic, or uncommon compound nouns.
    - All nouns MUST be common, everyday, and familiar to any B1 learner (e.g., friend, colleague, neighbor, doctor, apartment, train, letter, car, office, kitchen, key, ticket, meeting, dinner, phone).
 2. GRAMMAR IS THE SOLE DRIVER OF COMPLEXITY:
-   - For Medium and Long sentences (and across all topics), length and challenge must come 100% from GRAMMATICAL STRUCTURE, such as:
-     * Multi-clause subordination (e.g., "obwohl...", "weil...", "dass...", "wenn...", "nachdem...", "da...", "während...")
-     * Relative clauses in various cases (Akkusativ, Dativ, or with prepositions: "in dem...", "über die...", "mit denen...")
-     * Infinitive constructions with "zu" (e.g., "um... zu", "ohne... zu", "statt... zu")
-     * Connectors and word order inversion (e.g., "trotzdem", "deshalb", "außerdem")
-     * Two-part conjunctions (e.g., "nicht nur... sondern auch", "zwar... aber", "entweder... oder", "sowohl... als auch", "je... desto")
-     * Dative/Accusative prepositions, modal verbs, Konjunktiv II, or Passive
-   - The user's focus must be on word order, clause connections, verb placement (verbs at the end in subordinate clauses, verb in position 2 in main clauses), and case endings—NOT on deciphering obscure or uncommon nouns!
-
-CRITICAL VARIETY & DIVERSITY RULES:
-1. NEVER produce generic, cliché textbook sentences (strictly avoid repetitive tropes like missed trains, delayed doctor appointments, put the book on the table, if the weather is good we walk, call after work).
-2. Root the exercise authentically in the required scenario domain ("${randomScenario.domain}") using realistic, practical B1 vocabulary.
-3. Use diverse grammatical subjects and persons (do NOT always use "I" / "ich"; use "wir", "der Techniker", "meine Kollegin", "der Vermieter", "die Ärztin", "Sie" formal, "die Kunden", etc.).
-4. Use diverse sentence structures (direct/indirect questions, temporal sequences with 'nachdem/bevor', concessive clauses with 'obwohl', causal clauses with 'da/weil', infinitive constructions with 'um...zu' or 'ohne...zu', relative clauses, etc.).
+   - Length and challenge must come 100% from GRAMMATICAL STRUCTURE (subordinate clauses, relative clauses, infinitive clauses with "zu", connectors, prepositions, modal verbs, Konjunktiv II, Passive).
+3. CRITICAL VARIETY & DIVERSITY RULES:
+   - NEVER produce generic textbook clichés.
+   - Use diverse grammatical subjects and persons across the ${count} exercises.
 ${recentAvoidBlock}
 ${lengthInstruction}
 
 Instructions:
-1. Provide a realistic, natural English sentence testing the selected B1 topic and designated scenario domain, using common, everyday B1 nouns and rich grammatical structures.
-2. Provide German hints for any verbs (with preposition/auxiliary) or prepositions tested. Nouns should be standard everyday B1 words, but include hints if an everyday noun has a tricky gender/article.
-3. Provide 2-3 natural German reference translations. For past actions, provide reference translations in natural conversational Perfekt (haben/sein + Partizip II) rather than narrative Präteritum, reserving Präteritum only for modal verbs (musste, konnte, wollte), war, hatte, and es gab.
+1. For each of the ${count} exercises, provide a realistic, natural English sentence matching its assigned topic, grammar nuance, and scenario domain.
+2. Provide German hints for any verbs (with preposition/auxiliary) or prepositions tested, plus tricky everyday noun genders.
+3. Provide 2 natural German reference translations per exercise (favoring natural spoken Perfekt for past actions, reserving Präteritum for modal verbs, war, hatte, es gab).
 4. Explain the key grammar focus tested in German.
 
 You MUST respond strictly with a valid JSON object matching this schema:
 {
-  "english": "English sentence here",
-  "topicName": "${displayTopicName}",
-  "lengthType": "${lengthId}",
-  "scenarioDomain": "${randomScenario.domain}",
-  "grammarFocus": "Brief German explanation of what grammar pattern is being tested",
-  "hints": [
-    { "english": "difficult word or verb", "german": "der/die/das ... or verb (mit Präposition)" }
-  ],
-  "referenceTranslations": [
-    "Ideal German translation 1",
-    "Alternative valid German translation 2"
+  "exercises": [
+${schemaItems}
   ]
 }
 
 Respond ONLY with raw JSON. No markdown ticks, no preamble.`;
 
     const randomSeed = Math.floor(Math.random() * 1000000);
-    const userPrompt = `Generate a single B1 German translation challenge.
+    const userPrompt = `Generate ${count} distinct B1 German translation challenges matching these exact specifications:
 
-PRIMARY TOPIC: ${effectiveTopicObj.label} (${effectiveTopicObj.desc})
-${effectiveSubFocus ? `MANDATORY SPECIFIC GRAMMAR CONCEPT TO TEST:
-You MUST create an exercise specifically requiring this grammatical pattern:
-👉 "${effectiveSubFocus}"` : ''}
+${exerciseSpecs}
 
-CONTEXT DOMAIN: "${randomScenario.domain}" (Aspects: ${randomScenario.details})
-RHETORICAL PERSPECTIVE: "${randomPerspective}"
-TARGET LENGTH: ${targetLengthObj.label} (${targetLengthObj.wordRange})
+TARGET LENGTH FOR ALL ${count} EXERCISES: ${targetLengthObj.label} (${targetLengthObj.wordRange})
 ${recentAvoidBlock}
-CRITICAL MANDATES (APPLIES TO ALL TOPICS):
-1. NO DIFFICULT OR UNCOMMON NOUNS: Do NOT use uncommon, specialized, bureaucratic, or rare nouns. Use strictly everyday, familiar B1 vocabulary (colleagues, friends, apartment, train, meeting, tickets, keys, boss, doctor, etc.).
-2. GRAMMAR-DRIVEN COMPLEXITY: Especially for Medium and Long sentences, sentence length and depth MUST be achieved through grammatical coordination/subordination (conjunctions, relative clauses, infinitive clauses, connectors, verb placement), NOT through complex or obscure vocabulary.
-3. Do NOT repeat or resemble any of the previous exercises listed above.
-4. Avoid overused textbook clichés.
-5. Ensure the German translation directly and naturally uses: "${effectiveSubFocus || effectiveTopicObj.label}".
+CRITICAL MANDATES:
+1. NO DIFFICULT OR UNCOMMON NOUNS: Use strictly everyday, familiar B1 vocabulary.
+2. GRAMMAR-DRIVEN COMPLEXITY: Achieve sentence depth via grammar, not obscure nouns.
+3. All ${count} exercises MUST be completely different from each other and from previous exercises.
 Seed: ${randomSeed}`;
 
-    try {
-      const { parsedJson, text: rawJson, usedModel, wasFallback } = await queryGemini({
-        apiKey,
-        preferredModel: selectedModel,
-        availableModels,
-        prompt: userPrompt,
-        systemInstruction,
-        generationConfig: {
-          temperature: 0.92,
-          topP: 0.95
-        },
-        jsonMode: true,
-        onFallback: ({ failedModel, nextModel }) => {
+    const { parsedJson, text: rawJson, usedModel, wasFallback } = await queryGemini({
+      apiKey,
+      preferredModel: selectedModel,
+      availableModels,
+      prompt: userPrompt,
+      systemInstruction,
+      generationConfig: {
+        temperature: 0.92,
+        topP: 0.95
+      },
+      jsonMode: true,
+      onFallback: ({ failedModel, nextModel }) => {
+        if (!isBackground) {
           setFallbackNotice(`Modell ${failedModel} war ausgelastet. Wechsle zu ${nextModel}...`);
         }
+      }
+    });
+
+    if (!isBackground && wasFallback) {
+      setFallbackNotice(`⚡ Übungen über Backup-Modell (${usedModel}) generiert.`);
+      setTimeout(() => setFallbackNotice(''), 6000);
+    }
+
+    const parsed = parsedJson || JSON.parse(rawJson);
+    const rawList = Array.isArray(parsed?.exercises)
+      ? parsed.exercises
+      : (parsed?.english && parsed?.referenceTranslations ? [parsed] : []);
+
+    const validExercises = rawList
+      .filter(ex => ex?.english && Array.isArray(ex?.referenceTranslations) && ex.referenceTranslations.length > 0)
+      .map((ex, idx) => {
+        const meta = itemsMeta[idx];
+        return {
+          ...ex,
+          topic: meta ? meta.effectiveTopicObj.id : topicId,
+          topicName: (isMixed && meta && (!ex.topicName || !ex.topicName.includes('•')))
+            ? meta.displayTopicName
+            : (ex.topicName || (meta ? meta.displayTopicName : targetTopicObj.label))
+        };
       });
 
-      if (wasFallback) {
-        setFallbackNotice(`⚡ Übung über Backup-Modell (${usedModel}) generiert.`);
-        setTimeout(() => setFallbackNotice(''), 6000);
-      }
+    if (validExercises.length === 0) {
+      throw new Error("Invalid exercise structure returned.");
+    }
 
-      const parsed = parsedJson || JSON.parse(rawJson);
-      if (!parsed.english || !parsed.referenceTranslations) {
-        throw new Error("Invalid exercise structure returned.");
-      }
-      if (isMixed && (!parsed.topicName || !parsed.topicName.includes('•'))) {
-        parsed.topicName = displayTopicName;
-      }
+    // Record all generated exercises in history
+    let nextTopicHistory = { ...topicHistoryRef.current };
+    let nextRecentHistory = [...recentHistoryRef.current];
 
-      // Record sentence and grammatical focus in history
-      const historyEntry = parsed.grammarFocus
-        ? `${parsed.english} [Grammar: ${parsed.grammarFocus}]`
-        : parsed.english;
+    validExercises.forEach((ex, idx) => {
+      const tid = itemsMeta[idx]?.effectiveTopicObj.id || topicId;
+      const historyEntry = ex.grammarFocus
+        ? `${ex.english} [Grammar: ${ex.grammarFocus}]`
+        : ex.english;
 
-      // 1. Update topic-specific history (up to 10 for this topic)
-      const prevTopicList = topicHistory[targetTopicKey] || [];
-      const updatedTopicList = [
+      const prevTopicList = nextTopicHistory[tid] || [];
+      nextTopicHistory[tid] = [
         historyEntry,
         ...prevTopicList.filter(s => {
           const sText = typeof s === 'string' ? s : (s.english || '');
-          return !sText.startsWith(parsed.english);
+          return !sText.startsWith(ex.english);
         })
       ].slice(0, 10);
-      const nextTopicHistory = {
-        ...topicHistory,
-        [targetTopicKey]: updatedTopicList
-      };
-      setTopicHistory(nextTopicHistory);
-      localStorage.setItem('b1_translation_topic_history', JSON.stringify(nextTopicHistory));
 
-      // 2. Update global recent history (up to 10 overall)
-      const nextHist = [
+      nextRecentHistory = [
         historyEntry,
-        ...recentHistory.filter(s => {
+        ...nextRecentHistory.filter(s => {
           const sText = typeof s === 'string' ? s : (s.english || '');
-          return !sText.startsWith(parsed.english);
+          return !sText.startsWith(ex.english);
         })
       ].slice(0, 10);
-      setRecentHistory(nextHist);
-      localStorage.setItem('b1_translation_history', JSON.stringify(nextHist));
+    });
 
-      setCurrentExercise(parsed);
+    topicHistoryRef.current = nextTopicHistory;
+    setTopicHistory(nextTopicHistory);
+    localStorage.setItem('b1_translation_topic_history', JSON.stringify(nextTopicHistory));
+    recentHistoryRef.current = nextRecentHistory;
+    setRecentHistory(nextRecentHistory);
+    localStorage.setItem('b1_translation_history', JSON.stringify(nextRecentHistory));
+
+    return validExercises;
+  };
+
+  const prefetchExercisesInBackground = async (count = 3, topicId = selectedTopic, lengthId = selectedLength) => {
+    if (isPrefetchingRef.current || !apiKey) return;
+    if (exerciseQueueRef.current.length >= 4) return;
+
+    const reqSig = getQueueSignature(topicId, lengthId);
+    isPrefetchingRef.current = true;
+    setIsPrefetching(true);
+    try {
+      const batch = await fetchExerciseBatch(count, topicId, lengthId, true);
+      if (queueSignatureRef.current === reqSig && batch.length > 0) {
+        saveExerciseQueue([...exerciseQueueRef.current, ...batch], reqSig);
+      }
     } catch (err) {
-      console.error("Failed to generate exercise with Gemini:", err);
-      // Fallback to offline collection on error with fair rotation and length handling
-      const pick = pickOfflineExercise(isMixed ? effectiveTopicObj.id : topicId, isMixed);
-      setCurrentExercise(pick);
-      setFallbackNotice("⚠️ Offline-Übung geladen, da keine Verbindung zu Gemini möglich war.");
+      console.warn("Background translation prefetch error:", err);
     } finally {
-      setIsGenerating(false);
+      isPrefetchingRef.current = false;
+      setIsPrefetching(false);
     }
   };
 
@@ -1572,6 +1706,11 @@ Respond ONLY with raw JSON. No markdown ticks, no preamble.`;
 
     setIsEvaluating(true);
     setFallbackNotice('');
+
+    // Trigger background prefetch while evaluating so the next exercises are ready
+    if (apiKey && exerciseQueueRef.current.length < 4) {
+      prefetchExercisesInBackground(3, selectedTopic, selectedLength);
+    }
 
     // If no API key, use client-side heuristic comparison
     if (!apiKey) {
@@ -2456,8 +2595,8 @@ CRITICAL: Provide all feedback, explanations, and notes strictly in ENGLISH.`,
         {isGenerating ? (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '50px 20px', gap: '16px' }}>
             <div className="voice-pulse" style={{ width: '48px', height: '48px', border: '3px solid var(--color-conn)', borderRadius: '50%', borderTopColor: 'transparent', animation: 'spin 1s linear infinite' }} />
-            <p style={{ color: 'var(--text-secondary)', fontSize: '14px', margin: 0 }}>
-              Generiere B1-Übersetzungsaufgabe mit Gemini...
+            <p style={{ color: 'var(--text-secondary)', fontSize: '14px', margin: 0, textAlign: 'center' }}>
+              Generiere 6 B1-Übersetzungsaufgaben (1 sofort + 5 im Puffer)...
             </p>
           </div>
         ) : currentExercise ? (
@@ -2514,6 +2653,19 @@ CRITICAL: Provide all feedback, explanations, and notes strictly in ENGLISH.`,
                   <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                     Translate to German
                   </span>
+                  {apiKey && (
+                    <span style={{
+                      fontSize: '10.5px',
+                      fontWeight: '700',
+                      padding: '2px 8px',
+                      borderRadius: '10px',
+                      background: 'rgba(16, 185, 129, 0.12)',
+                      border: '1px solid rgba(16, 185, 129, 0.3)',
+                      color: '#6ee7b7'
+                    }}>
+                      ⚡ {exerciseQueue.length} im Puffer{isPrefetching ? ' · 🔄 +3...' : ''}
+                    </span>
+                  )}
                 </div>
 
                 {/* Hints Toggle */}
@@ -2713,7 +2865,7 @@ CRITICAL: Provide all feedback, explanations, and notes strictly in ENGLISH.`,
                         className="nav-button"
                         style={{ padding: '8px 16px', fontSize: '13px', background: 'rgba(255, 255, 255, 0.06)' }}
                       >
-                        Nächste Übung ➔
+                        {exerciseQueue.length >= 1 ? 'Nächste Übung (Sofort) ⚡ ➔' : 'Nächste Übung ➔'}
                       </button>
                     </>
                   )}
@@ -2921,7 +3073,7 @@ CRITICAL: Provide all feedback, explanations, and notes strictly in ENGLISH.`,
                     className="feedback-btn good"
                     style={{ padding: '10px 22px', fontSize: '13px', width: 'auto', maxWidth: 'none', minHeight: 'auto' }}
                   >
-                    Nächster Satz ➔
+                    {exerciseQueue.length >= 1 ? 'Nächster Satz (Sofort) ⚡ ➔' : 'Nächster Satz ➔'}
                   </button>
                 </div>
 
