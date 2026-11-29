@@ -241,10 +241,11 @@ export default function SpeakingPractice() {
     }
   };
 
-  // Persist messages and auto-scroll
+  // Persist messages and auto-scroll (strip transient blob audioUrls before saving)
   useEffect(() => {
     if (activeMode === 'conversation') {
-      localStorage.setItem('b1_speaking_chat_history', JSON.stringify(messages));
+      const serializable = messages.map(({ audioUrls, ...rest }) => rest);
+      localStorage.setItem('b1_speaking_chat_history', JSON.stringify(serializable));
       chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, activeMode]);
@@ -436,7 +437,7 @@ export default function SpeakingPractice() {
             const base = whisperBaseTextRef.current;
             setUserInput(base ? `${base} ${transcript}` : transcript);
           }
-          if (activeModeRef.current === 'evaluation') {
+          if (activeModeRef.current === 'evaluation' || activeModeRef.current === 'conversation') {
             const durationSec = typeof duration === 'number' && duration > 0 ? duration : elapsedSec;
             const audioUrl = URL.createObjectURL(audioBlob);
             setParagraphRecordings(prev => [...prev, { durationSec, segments, audioUrl }]);
@@ -539,9 +540,13 @@ export default function SpeakingPractice() {
       recognitionRef.current.stop();
     }
 
-    const newMessages = [...messages, { role: 'user', text: promptText }];
+    const msgStats = computeSpeechStats({ text: promptText, recordings: paragraphRecordings });
+    const audioUrls = paragraphRecordings.map(r => r.audioUrl).filter(Boolean);
+    const newMessages = [...messages, { role: 'user', text: promptText, stats: msgStats, audioUrls }];
     setMessages(newMessages);
     setUserInput('');
+    paragraphRecordingsRef.current = [];
+    setParagraphRecordings([]);
     setIsLoading(true);
 
     try {
@@ -1014,6 +1019,76 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
                         </button>
                       )}
                     </div>
+
+                    {/* Speech & Fluency Stats + Playback under User Chat Bubble */}
+                    {isUser && msg.stats && (
+                      <div style={{
+                        maxWidth: '85%',
+                        marginTop: '6px',
+                        padding: '8px 10px',
+                        borderRadius: '10px',
+                        background: 'rgba(16, 185, 129, 0.06)',
+                        border: '1px solid rgba(16, 185, 129, 0.22)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '6px',
+                        fontSize: '11px'
+                      }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                          {msg.stats.hasAudio && (
+                            <>
+                              <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'rgba(0,0,0,0.3)', color: '#6ee7b7', fontWeight: '700' }}>
+                                ⚡ {msg.stats.wpm} WPM ({msg.stats.secPerWord}s/w · {msg.stats.paceLabel})
+                              </span>
+                              <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'rgba(0,0,0,0.3)', color: '#93c5fd', fontWeight: '600' }}>
+                                🏃 Net: {msg.stats.netWpm} WPM
+                              </span>
+                              {msg.stats.clarityPct !== null && (
+                                <span style={{
+                                  padding: '2px 7px',
+                                  borderRadius: '6px',
+                                  background: 'rgba(0,0,0,0.3)',
+                                  color: msg.stats.clarityPct >= 75 ? '#4ade80' : (msg.stats.clarityPct >= 58 ? '#facc15' : '#f87171'),
+                                  fontWeight: '700'
+                                }}>
+                                  🎯 Clarity: {msg.stats.clarityPct}% ({msg.stats.clarityLabel})
+                                </span>
+                              )}
+                              <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'rgba(0,0,0,0.3)', color: 'var(--text-secondary)', fontWeight: '600' }}>
+                                ⏱️ {msg.stats.speakingRatioPct}% active · {msg.stats.pauseSec}s pauses (max {msg.stats.longestPauseSec}s)
+                              </span>
+                            </>
+                          )}
+                          <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'rgba(0,0,0,0.3)', color: '#e2e8f0', fontWeight: '600' }}>
+                            📝 {msg.stats.wordCount}w · {msg.stats.vocabRichnessPct}% unique
+                          </span>
+                          {msg.stats.fillerCount > 0 && (
+                            <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'rgba(245, 158, 11, 0.14)', color: '#fcd34d', fontWeight: '600' }}>
+                              🗣️ {msg.stats.fillerCount} fillers
+                            </span>
+                          )}
+                          {msg.stats.connectorsFound && msg.stats.connectorsFound.length > 0 && (
+                            <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'rgba(139, 92, 246, 0.2)', color: '#ddd6fe', fontWeight: '600' }}>
+                              🔗 {msg.stats.connectorsFound.join(', ')}
+                            </span>
+                          )}
+                        </div>
+
+                        {msg.stats.lowestClaritySegment && (
+                          <div style={{ color: '#fde68a', fontSize: '11px' }}>
+                            🎯 Hardest to catch ({msg.stats.lowestClaritySegment.clarityPct}%): &ldquo;{msg.stats.lowestClaritySegment.text}&rdquo;
+                          </div>
+                        )}
+
+                        {msg.audioUrls && msg.audioUrls.length > 0 && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            {msg.audioUrls.map((url, uIdx) => (
+                              <audio key={uIdx} controls src={url} style={{ height: '30px', width: '100%', maxWidth: '300px' }} />
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1105,7 +1180,10 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
                   {userInput.length > 0 && (
                     <button
                       type="button"
-                      onClick={() => setUserInput('')}
+                      onClick={() => {
+                        setUserInput('');
+                        clearParagraphRecordings();
+                      }}
                       style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '14px', padding: '4px' }}
                       title="Eingabefeld resetten"
                     >
