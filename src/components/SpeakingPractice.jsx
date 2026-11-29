@@ -1,5 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { queryGemini, fetchAvailableModels, DEFAULT_GEMINI_MODELS } from '../utils/geminiApi';
+import {
+  GROQ_API_KEY_STORAGE,
+  STT_ENGINE_STORAGE,
+  getSupportedAudioMimeType,
+  transcribeWithGroqWhisper
+} from '../utils/groqWhisper';
 import FluencyPractice from './FluencyPractice';
 
 const TOPIC_HELPERS = [
@@ -168,12 +174,31 @@ export default function SpeakingPractice() {
   const [evaluationResult, setEvaluationResult] = useState(null);
   const [activeTopicHelp, setActiveTopicHelp] = useState(null);
   const [fallbackNotice, setFallbackNotice] = useState('');
-  
+
+  // Groq Whisper STT states & refs
+  const [groqApiKey, setGroqApiKey] = useState(() => localStorage.getItem(GROQ_API_KEY_STORAGE) || '');
+  const [showGroqKeyModal, setShowGroqKeyModal] = useState(false);
+  const [tempGroqKey, setTempGroqKey] = useState('');
+  const [sttEngine, setSttEngine] = useState(() => {
+    const saved = localStorage.getItem(STT_ENGINE_STORAGE);
+    if (saved === 'whisper' || saved === 'browser') return saved;
+    return localStorage.getItem(GROQ_API_KEY_STORAGE) ? 'whisper' : 'browser';
+  });
+  const [isWhisperRecording, setIsWhisperRecording] = useState(false);
+  const [isWhisperTranscribing, setIsWhisperTranscribing] = useState(false);
+  const [whisperSeconds, setWhisperSeconds] = useState(0);
+  const [whisperError, setWhisperError] = useState('');
+
   const chatEndRef = useRef(null);
   const chatInputRef = useRef(null);
   const recognitionRef = useRef(null);
   const isListeningRef = useRef(false);
   const sessionBaseTextRef = useRef('');
+  const mediaRecorderRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const whisperTimerRef = useRef(null);
+  const whisperBaseTextRef = useRef('');
 
   // Auto-resize chat textarea to fit user's text dynamically without scrolling
   useEffect(() => {
@@ -228,13 +253,12 @@ export default function SpeakingPractice() {
       };
 
       rec.onresult = (event) => {
-        let sessionTranscript = '';
+        const chunks = [];
         for (let i = 0; i < event.results.length; ++i) {
-          if (event.results[i][0]) {
-            sessionTranscript += event.results[i][0].transcript;
-          }
+          const part = event.results[i][0]?.transcript?.trim();
+          if (part) chunks.push(part);
         }
-        const cleanedSession = sessionTranscript.replace(/[.!?]/g, '').trim();
+        const cleanedSession = chunks.join(' ').replace(/\s+/g, ' ').trim();
         const base = sessionBaseTextRef.current;
         setUserInput(base ? (base + ' ' + cleanedSession) : cleanedSession);
       };
@@ -256,12 +280,161 @@ export default function SpeakingPractice() {
       if (recognitionRef.current) {
         recognitionRef.current.abort();
       }
+      if (whisperTimerRef.current) {
+        clearInterval(whisperTimerRef.current);
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try { mediaRecorderRef.current.stop(); } catch (e) {}
+      }
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach(t => t.stop());
+      }
     };
   }, []);
 
+  const handleSaveGroqKey = (e) => {
+    e.preventDefault();
+    const cleaned = tempGroqKey.trim();
+    if (!cleaned) return;
+    localStorage.setItem(GROQ_API_KEY_STORAGE, cleaned);
+    setGroqApiKey(cleaned);
+    setSttEngine('whisper');
+    localStorage.setItem(STT_ENGINE_STORAGE, 'whisper');
+    setShowGroqKeyModal(false);
+    setTempGroqKey('');
+    setWhisperError('');
+  };
+
+  const handleRemoveGroqKey = () => {
+    if (window.confirm("Remove the Groq API key from this browser?")) {
+      localStorage.removeItem(GROQ_API_KEY_STORAGE);
+      setGroqApiKey('');
+      setSttEngine('browser');
+      localStorage.setItem(STT_ENGINE_STORAGE, 'browser');
+      setShowGroqKeyModal(false);
+      setTempGroqKey('');
+    }
+  };
+
+  const handleSwitchSttEngine = () => {
+    if (isWhisperRecording || isWhisperTranscribing || isListening) return;
+    if (sttEngine === 'browser') {
+      if (!groqApiKey) {
+        setTempGroqKey('');
+        setShowGroqKeyModal(true);
+        return;
+      }
+      setSttEngine('whisper');
+      localStorage.setItem(STT_ENGINE_STORAGE, 'whisper');
+    } else {
+      setSttEngine('browser');
+      localStorage.setItem(STT_ENGINE_STORAGE, 'browser');
+    }
+  };
+
+  const toggleWhisperRecording = async () => {
+    if (!groqApiKey) {
+      setTempGroqKey('');
+      setShowGroqKeyModal(true);
+      return;
+    }
+
+    if (isWhisperTranscribing) return;
+
+    if (isWhisperRecording) {
+      if (whisperTimerRef.current) {
+        clearInterval(whisperTimerRef.current);
+        whisperTimerRef.current = null;
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+      return;
+    }
+
+    if (isListening && recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch (e) {}
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setWhisperError('Audio recording is not supported in this browser.');
+      return;
+    }
+
+    setWhisperError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+
+      const { mimeType } = getSupportedAudioMimeType();
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      audioChunksRef.current = [];
+      whisperBaseTextRef.current = userInput ? userInput.trim() : '';
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        if (whisperTimerRef.current) {
+          clearInterval(whisperTimerRef.current);
+          whisperTimerRef.current = null;
+        }
+        if (mediaStreamRef.current) {
+          mediaStreamRef.current.getTracks().forEach(t => t.stop());
+          mediaStreamRef.current = null;
+        }
+        setIsWhisperRecording(false);
+
+        const blobType = recorder.mimeType || mimeType || 'audio/webm';
+        const audioBlob = new Blob(audioChunksRef.current, { type: blobType });
+        audioChunksRef.current = [];
+
+        if (audioBlob.size === 0) return;
+
+        setIsWhisperTranscribing(true);
+        try {
+          const transcript = await transcribeWithGroqWhisper({
+            audioBlob,
+            apiKey: groqApiKey,
+            language: 'de'
+          });
+          if (transcript) {
+            const base = whisperBaseTextRef.current;
+            setUserInput(base ? `${base} ${transcript}` : transcript);
+          }
+        } catch (err) {
+          console.error('Groq Whisper transcription error:', err);
+          setWhisperError(`Whisper error: ${err.message}`);
+        } finally {
+          setIsWhisperTranscribing(false);
+        }
+      };
+
+      recorder.start(250);
+      setIsWhisperRecording(true);
+      setWhisperSeconds(0);
+      whisperTimerRef.current = setInterval(() => {
+        setWhisperSeconds(prev => prev + 1);
+      }, 1000);
+    } catch (err) {
+      console.error('Microphone access error:', err);
+      setWhisperError('Microphone access denied or unavailable.');
+      setIsWhisperRecording(false);
+    }
+  };
+
   const toggleSpeech = () => {
+    if (sttEngine === 'whisper') {
+      toggleWhisperRecording();
+      return;
+    }
+
     if (!recognitionRef.current) {
-      alert("Speech recognition is not supported in this browser. Please try Google Chrome or Safari.");
+      alert("Speech recognition is not supported in this browser. Try Google Chrome, Safari, or switch to Whisper.");
       return;
     }
 
@@ -271,6 +444,12 @@ export default function SpeakingPractice() {
       sessionBaseTextRef.current = userInput ? userInput.trim() : '';
       recognitionRef.current.start();
     }
+  };
+
+  const formatDuration = (secs) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
   const handleSaveKey = (e) => {
@@ -574,6 +753,49 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
 
           <button
             type="button"
+            onClick={handleSwitchSttEngine}
+            disabled={isWhisperRecording || isWhisperTranscribing || isListening}
+            className="sound-btn"
+            style={{
+              fontSize: '11.5px',
+              padding: '4px 10px',
+              height: '28px',
+              background: (sttEngine === 'whisper' && groqApiKey) ? 'rgba(16, 185, 129, 0.18)' : 'rgba(255,255,255,0.05)',
+              border: (sttEngine === 'whisper' && groqApiKey) ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid var(--border-color)',
+              color: (sttEngine === 'whisper' && groqApiKey) ? '#6ee7b7' : 'var(--text-secondary)',
+              borderRadius: '8px',
+              fontWeight: '700',
+              width: 'auto'
+            }}
+            title={sttEngine === 'whisper' ? 'Using Groq Whisper (click to switch to Browser STT)' : 'Using Browser STT (click to switch to Groq Whisper)'}
+          >
+            {(sttEngine === 'whisper' && groqApiKey) ? '🎙️ Whisper' : '🎙️ Browser STT'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setTempGroqKey(groqApiKey || '');
+              setShowGroqKeyModal(true);
+            }}
+            className="sound-btn"
+            style={{
+              fontSize: '11.5px',
+              padding: '4px 10px',
+              height: '28px',
+              background: groqApiKey ? 'rgba(255,255,255,0.05)' : 'rgba(245, 158, 11, 0.14)',
+              border: groqApiKey ? '1px solid transparent' : '1px solid rgba(245, 158, 11, 0.35)',
+              color: groqApiKey ? 'var(--text-secondary)' : '#fcd34d',
+              borderRadius: '8px',
+              width: 'auto'
+            }}
+            title="Configure Groq API Key for Whisper"
+          >
+            🔑 Groq
+          </button>
+
+          <button
+            type="button"
             onClick={handleRemoveKey}
             className="sound-btn"
             title="API-Schlüssel verwalten"
@@ -779,6 +1001,33 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
               </div>
             )}
 
+            {/* Whisper Recording / Transcribing / Error Banner */}
+            {(isWhisperRecording || isWhisperTranscribing || whisperError) && (
+              <div style={{
+                marginBottom: '10px',
+                padding: '8px 12px',
+                borderRadius: '8px',
+                fontSize: '12px',
+                fontWeight: '600',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                background: isWhisperRecording ? 'rgba(239, 68, 68, 0.14)' : (isWhisperTranscribing ? 'rgba(59, 130, 246, 0.14)' : 'rgba(239, 68, 68, 0.14)'),
+                border: isWhisperRecording ? '1px solid rgba(239, 68, 68, 0.4)' : (isWhisperTranscribing ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid rgba(239, 68, 68, 0.4)'),
+                color: isWhisperRecording ? '#fca5a5' : (isWhisperTranscribing ? '#93c5fd' : '#fca5a5')
+              }}>
+                <span>
+                  {isWhisperRecording && `🔴 Whisper Aufnahme läuft (${formatDuration(whisperSeconds)}) — Klicke 🛑 zum Beenden & Transkribieren`}
+                  {isWhisperTranscribing && '✨ Whisper transkribiert dein Deutsch...'}
+                  {!isWhisperRecording && !isWhisperTranscribing && whisperError}
+                </span>
+                {whisperError && !isWhisperRecording && !isWhisperTranscribing && (
+                  <button type="button" onClick={() => setWhisperError('')} style={{ background: 'none', border: 'none', color: '#fca5a5', cursor: 'pointer', fontSize: '12px' }}>✕</button>
+                )}
+              </div>
+            )}
+
             {/* Input box section */}
             <form onSubmit={handleSendMessage} style={{ display: 'flex', gap: '10px', alignItems: 'flex-end' }}>
               <div style={{ position: 'relative', flexGrow: 1, display: 'flex', alignItems: 'flex-end' }}>
@@ -826,13 +1075,13 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
                   <button
                     type="button"
                     onClick={toggleSpeech}
-                    disabled={isLoading}
+                    disabled={isLoading || isWhisperTranscribing}
                     style={{
-                      background: isListening ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.05)',
-                      border: isListening ? '1.5px solid #ef4444' : '1px solid var(--border-color)',
+                      background: (isListening || isWhisperRecording) ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.05)',
+                      border: (isListening || isWhisperRecording) ? '1.5px solid #ef4444' : '1px solid var(--border-color)',
                       borderRadius: '6px',
-                      color: isListening ? '#ef4444' : 'var(--text-secondary)',
-                      cursor: 'pointer',
+                      color: (isListening || isWhisperRecording) ? '#ef4444' : 'var(--text-secondary)',
+                      cursor: (isLoading || isWhisperTranscribing) ? 'not-allowed' : 'pointer',
                       width: '28px',
                       height: '28px',
                       display: 'flex',
@@ -840,9 +1089,9 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
                       justifyContent: 'center',
                       transition: 'all 0.2s'
                     }}
-                    title={isListening ? "Zuhören stoppen" : "Auf Deutsch sprechen"}
+                    title={isWhisperTranscribing ? "Transkribiert..." : ((isListening || isWhisperRecording) ? "Aufnahme stoppen" : (sttEngine === 'whisper' ? "Mit Whisper auf Deutsch aufnehmen" : "Auf Deutsch sprechen"))}
                   >
-                    {isListening ? '🛑' : '🎙️'}
+                    {isWhisperTranscribing ? '⏳' : ((isListening || isWhisperRecording) ? '🛑' : '🎙️')}
                   </button>
                 </div>
               </div>
@@ -905,6 +1154,30 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
             {/* Input area */}
             {!evaluationResult && !isLoading && (
               <form onSubmit={handleEvaluateParagraph} style={{ display: 'flex', flexDirection: 'column', gap: '16px', flexGrow: 1 }}>
+                {(isWhisperRecording || isWhisperTranscribing || whisperError) && (
+                  <div style={{
+                    padding: '9px 14px',
+                    borderRadius: '10px',
+                    fontSize: '12.5px',
+                    fontWeight: '600',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    background: isWhisperRecording ? 'rgba(239, 68, 68, 0.14)' : (isWhisperTranscribing ? 'rgba(59, 130, 246, 0.14)' : 'rgba(239, 68, 68, 0.14)'),
+                    border: isWhisperRecording ? '1px solid rgba(239, 68, 68, 0.4)' : (isWhisperTranscribing ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid rgba(239, 68, 68, 0.4)'),
+                    color: isWhisperRecording ? '#fca5a5' : (isWhisperTranscribing ? '#93c5fd' : '#fca5a5')
+                  }}>
+                    <span>
+                      {isWhisperRecording && `🔴 Whisper Aufnahme läuft (${formatDuration(whisperSeconds)}) — Klicke 🛑 zum Beenden & Transkribieren`}
+                      {isWhisperTranscribing && '✨ Whisper transkribiert deinen Absatz...'}
+                      {!isWhisperRecording && !isWhisperTranscribing && whisperError}
+                    </span>
+                    {whisperError && !isWhisperRecording && !isWhisperTranscribing && (
+                      <button type="button" onClick={() => setWhisperError('')} style={{ background: 'none', border: 'none', color: '#fca5a5', cursor: 'pointer', fontSize: '12px' }}>✕</button>
+                    )}
+                  </div>
+                )}
                 <div style={{ position: 'relative', width: '100%' }}>
                   <textarea
                     className="search-input"
@@ -954,12 +1227,13 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
                     <button
                       type="button"
                       onClick={toggleSpeech}
+                      disabled={isWhisperTranscribing}
                       style={{
-                        background: isListening ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.05)',
-                        border: isListening ? '1.5px solid #ef4444' : '1px solid var(--border-color)',
+                        background: (isListening || isWhisperRecording) ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.05)',
+                        border: (isListening || isWhisperRecording) ? '1.5px solid #ef4444' : '1px solid var(--border-color)',
                         borderRadius: '50%',
-                        color: isListening ? '#ef4444' : 'var(--text-secondary)',
-                        cursor: 'pointer',
+                        color: (isListening || isWhisperRecording) ? '#ef4444' : 'var(--text-secondary)',
+                        cursor: isWhisperTranscribing ? 'not-allowed' : 'pointer',
                         width: '28px',
                         height: '28px',
                         display: 'flex',
@@ -967,9 +1241,9 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
                         justifyContent: 'center',
                         transition: 'all 0.2s'
                       }}
-                      title={isListening ? "Zuhören stoppen" : "Einen Absatz auf Deutsch diktieren"}
+                      title={isWhisperTranscribing ? "Transkribiert..." : ((isListening || isWhisperRecording) ? "Aufnahme stoppen" : (sttEngine === 'whisper' ? "Mit Whisper einen Absatz diktieren" : "Einen Absatz auf Deutsch diktieren"))}
                     >
-                      {isListening ? '🛑' : '🎙️'}
+                      {isWhisperTranscribing ? '⏳' : ((isListening || isWhisperRecording) ? '🛑' : '🎙️')}
                     </button>
                   </div>
                 </div>
@@ -1087,6 +1361,115 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
         )}
 
       </div>
+
+      {/* Groq API Key Modal for Whisper STT */}
+      {showGroqKeyModal && (
+        <div
+          onClick={() => setShowGroqKeyModal(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.75)',
+            backdropFilter: 'blur(8px)',
+            zIndex: 10000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px'
+          }}
+        >
+          <div
+            className="glass-card animate-fade-in"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: '460px',
+              width: '100%',
+              padding: '24px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ fontSize: '17px', fontWeight: '800', color: '#fff', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span>🎙️</span> Groq Whisper API Key
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowGroqKeyModal(false)}
+                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '18px', cursor: 'pointer' }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.5' }}>
+              Uses <code>whisper-large-v3-turbo</code> on Groq&apos;s free tier (2,000 audio clips/day) for high-accuracy German transcription with automatic punctuation. Stored locally in your browser.
+            </p>
+
+            <a
+              href="https://console.groq.com/keys"
+              target="_blank"
+              rel="noreferrer"
+              style={{ fontSize: '12px', color: '#60a5fa', textDecoration: 'none', fontWeight: '600' }}
+            >
+              Get a free Groq API Key (console.groq.com/keys) ↗
+            </a>
+
+            <form onSubmit={handleSaveGroqKey} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <input
+                type="password"
+                className="search-input"
+                placeholder="gsk_..."
+                value={tempGroqKey}
+                onChange={(e) => setTempGroqKey(e.target.value)}
+                style={{ width: '100%', padding: '10px 12px', fontSize: '14px', borderRadius: '8px' }}
+                autoFocus
+                required
+              />
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {groqApiKey ? (
+                  <button
+                    type="button"
+                    onClick={handleRemoveGroqKey}
+                    style={{
+                      background: 'rgba(239, 68, 68, 0.15)',
+                      border: '1px solid rgba(239, 68, 68, 0.35)',
+                      color: '#fca5a5',
+                      borderRadius: '8px',
+                      padding: '8px 12px',
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Remove Key
+                  </button>
+                ) : <span />}
+
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowGroqKeyModal(false)}
+                    className="nav-button"
+                    style={{ padding: '8px 14px', fontSize: '12px' }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="feedback-btn good"
+                    style={{ padding: '8px 18px', fontSize: '12px', width: 'auto', maxWidth: 'none', minHeight: 'auto', borderRadius: '8px' }}
+                  >
+                    Save &amp; Enable Whisper
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
