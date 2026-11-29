@@ -46,6 +46,59 @@ const PRESET_SITUATIONS = [
   }
 ];
 
+const MORE_B1_TOPICS = [
+  { id: 'b1_doctor', icon: '🩺', label: 'Rescheduling a doctor appointment' },
+  { id: 'b1_neighbors', icon: '🔊', label: 'Complaining about noisy neighbors' },
+  { id: 'b1_sick', icon: '🤒', label: 'Calling in sick today' },
+  { id: 'b1_birthday', icon: '🎂', label: 'Planning a birthday surprise' },
+  { id: 'b1_train', icon: '🚆', label: 'Missing a connecting train' },
+  { id: 'b1_car', icon: '🔑', label: "Borrowing a friend's car" },
+  { id: 'b1_gym', icon: '🏋️', label: 'Canceling a gym membership' },
+  { id: 'b1_wallet', icon: '👛', label: 'Reporting a lost wallet' },
+  { id: 'b1_vacation', icon: '🏖️', label: 'Asking for vacation days' },
+  { id: 'b1_wg', icon: '🛋️', label: 'Organizing a shared flat' },
+  { id: 'b1_dinner', icon: '🍝', label: 'Cooking dinner for guests' },
+  { id: 'b1_wifi', icon: '📶', label: 'Fixing broken home internet' },
+  { id: 'b1_hotel', icon: '🏨', label: 'Booking a weekend hotel' },
+  { id: 'b1_homeoffice', icon: '💻', label: 'Discussing home office rules' },
+  { id: 'b1_online_return', icon: '📦', label: 'Returning an online order' },
+  { id: 'b1_movie', icon: '🎬', label: 'Choosing a movie tonight' },
+  { id: 'b1_interview', icon: '👔', label: 'Preparing for job interview' },
+  { id: 'b1_chores', icon: '🧹', label: 'Sharing household chores fairly' },
+  { id: 'b1_delivery', icon: '📬', label: 'Dealing with package delivery' },
+  { id: 'b1_restaurant', icon: '🍽️', label: 'Recommending a good restaurant' },
+  { id: 'b1_cancel', icon: '📆', label: 'Explaining a sudden cancellation' },
+  { id: 'b1_sportsclub', icon: '⚽', label: 'Joining a local sportsclub' },
+  { id: 'b1_bike', icon: '🚲', label: 'Buying a secondhand bike' },
+  { id: 'b1_pharmacy', icon: '💊', label: 'Handling a pharmacy visit' },
+  { id: 'b1_travel_delay', icon: '✈️', label: 'Talking about travel delays' },
+  { id: 'b1_favor', icon: '🪴', label: 'Asking a neighbor favors' },
+  { id: 'b1_transit', icon: '🚌', label: 'Comparing public transport options' },
+  { id: 'b1_billing', icon: '🧾', label: 'Solving a billing mistake' },
+  { id: 'b1_course', icon: '📚', label: 'Starting a language course' },
+  { id: 'b1_summer', icon: '☀️', label: 'Planning a summer holiday' },
+  { id: 'b1_screentime', icon: '📱', label: 'Discussing smartphone screen time' },
+  { id: 'b1_moving', icon: '🚚', label: 'Moving to new apartment' },
+  { id: 'b1_pet', icon: '🐶', label: 'Adopting a family pet' },
+  { id: 'b1_farewell', icon: '🥂', label: "Attending a colleague's farewell" },
+  { id: 'b1_budget', icon: '💶', label: 'Managing a tight budget' },
+  { id: 'b1_volunteer', icon: '🤝', label: 'Volunteering in the neighborhood' },
+  { id: 'b1_flight', icon: '🛫', label: 'Changing a flight booking' },
+  { id: 'b1_cold', icon: '🤧', label: 'Recovering from a cold' },
+  { id: 'b1_car_bike', icon: '🚦', label: 'Debating car vs bicycle' },
+  { id: 'b1_cabin', icon: '🏔️', label: 'Renting a holiday cabin' },
+  { id: 'b1_hobby', icon: '🎨', label: 'Learning a new hobby' },
+  { id: 'b1_raise', icon: '📈', label: 'Asking for salary raise' },
+  { id: 'b1_museum', icon: '🏛️', label: 'Visiting a city museum' },
+  { id: 'b1_plastic', icon: '♻️', label: 'Reducing daily plastic waste' },
+  { id: 'b1_lost_phone', icon: '🔍', label: 'Finding a lost phone' },
+  { id: 'b1_car_repair', icon: '🔧', label: 'Scheduling a car repair' },
+  { id: 'b1_visitors', icon: '🧳', label: 'Hosting out-of-town visitors' },
+  { id: 'b1_mobile_plan', icon: '📡', label: 'Switching mobile phone plans' },
+  { id: 'b1_stress', icon: '😮‍💨', label: 'Talking about work stress' },
+  { id: 'b1_friends', icon: '☕', label: 'Making new city friends' }
+];
+
 export const FLUENCY_GRAMMAR_AREAS = [
   {
     id: 'perfekt',
@@ -131,6 +184,19 @@ export default function FluencyPractice({
   });
   const [customSituation, setCustomSituation] = useState('');
   const [activePreset, setActivePreset] = useState('late');
+  const [showMoreTopics, setShowMoreTopics] = useState(false);
+  const [topicSearch, setTopicSearch] = useState('');
+
+  useEffect(() => {
+    if (!showMoreTopics) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setShowMoreTopics(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showMoreTopics]);
 
   const [selectedGrammarFocus, setSelectedGrammarFocus] = useState(() => {
     const saved = localStorage.getItem('b1_fluency_grammar_focus');
@@ -465,9 +531,15 @@ export default function FluencyPractice({
 
   // Generate a new 4-5 sentence conversational English paragraph
   const handleGenerateScenario = async (targetSituationOverride = null) => {
-    const situationToUse = targetSituationOverride !== null 
-      ? targetSituationOverride 
-      : (customSituation.trim() || (PRESET_SITUATIONS.find(p => p.id === activePreset)?.description || 'everyday casual conversation in Germany'));
+    const extraTopic = MORE_B1_TOPICS.find(t => t.id === activePreset);
+    const situationToUse = targetSituationOverride !== null
+      ? targetSituationOverride
+      : (
+          customSituation.trim()
+          || PRESET_SITUATIONS.find(p => p.id === activePreset)?.description
+          || (extraTopic ? `${extraTopic.label} (invent a fresh, specific B1 everyday situation)` : null)
+          || 'everyday casual conversation in Germany'
+        );
 
     setIsGenerating(true);
     setCritiqueResult(null);
@@ -1192,6 +1264,60 @@ Output raw JSON only.`;
                 </button>
               );
             })}
+            {(() => {
+              const activeMoreTopic = !customSituation.trim()
+                ? MORE_B1_TOPICS.find(t => t.id === activePreset)
+                : null;
+              if (!activeMoreTopic) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={() => handleGenerateScenario(`${activeMoreTopic.label} (invent a fresh, specific B1 everyday situation)`)}
+                  disabled={isGenerating}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '20px',
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    background: 'rgba(59, 130, 246, 0.25)',
+                    border: '1px solid var(--color-verb)',
+                    color: '#fff',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    transition: 'all 0.2s ease'
+                  }}
+                  title="Click to generate a fresh situation for this topic"
+                >
+                  <span>{activeMoreTopic.icon}</span>
+                  <span>{activeMoreTopic.label}</span>
+                </button>
+              );
+            })()}
+            <button
+              type="button"
+              onClick={() => setShowMoreTopics(true)}
+              disabled={isGenerating}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '20px',
+                fontSize: '12px',
+                fontWeight: '600',
+                background: 'rgba(139, 92, 246, 0.14)',
+                border: '1px solid rgba(139, 92, 246, 0.4)',
+                color: '#ddd6fe',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                transition: 'all 0.2s ease'
+              }}
+              title="Browse 50 B1 speaking topics"
+            >
+              <span>📚</span>
+              <span>More Topics (50)</span>
+            </button>
           </div>
         </div>
 
@@ -1859,6 +1985,161 @@ Output raw JSON only.`;
           )}
 
         </div>
+      )}
+
+      {showMoreTopics && typeof document !== 'undefined' && createPortal(
+        <div
+          onClick={() => setShowMoreTopics(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10000,
+            background: 'rgba(0, 0, 0, 0.7)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '92vw',
+              maxWidth: '780px',
+              maxHeight: '82vh',
+              background: '#0f172a',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+              borderRadius: '16px',
+              padding: '20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+              boxShadow: '0 24px 64px rgba(0, 0, 0, 0.65)'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '700', color: '#fff' }}>
+                  📚 50 B1 Speaking Topics
+                </h3>
+                <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  Pick any topic — Gemini creates a fresh situation each time.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMoreTopics(false)}
+                aria-label="Close topics modal"
+                style={{
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                  color: '#fff',
+                  borderRadius: '8px',
+                  width: '32px',
+                  height: '32px',
+                  cursor: 'pointer',
+                  fontSize: '14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <input
+                type="text"
+                value={topicSearch}
+                onChange={(e) => setTopicSearch(e.target.value)}
+                placeholder="Filter 50 topics..."
+                autoFocus
+                style={{
+                  flex: '1 1 220px',
+                  padding: '8px 12px',
+                  borderRadius: '10px',
+                  background: 'rgba(0, 0, 0, 0.35)',
+                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                  color: '#fff',
+                  fontSize: '13px'
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const randomTopic = MORE_B1_TOPICS[Math.floor(Math.random() * MORE_B1_TOPICS.length)];
+                  setActivePreset(randomTopic.id);
+                  setCustomSituation('');
+                  setShowMoreTopics(false);
+                  setTopicSearch('');
+                  handleGenerateScenario(`${randomTopic.label} (invent a fresh, specific B1 everyday situation)`);
+                }}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: '10px',
+                  background: 'rgba(139, 92, 246, 0.22)',
+                  border: '1px solid rgba(139, 92, 246, 0.45)',
+                  color: '#ede9fe',
+                  fontSize: '12px',
+                  fontWeight: '600',
+                  cursor: 'pointer'
+                }}
+              >
+                🎲 Random Topic
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(215px, 1fr))',
+                gap: '8px',
+                overflowY: 'auto',
+                paddingRight: '4px'
+              }}
+            >
+              {MORE_B1_TOPICS.filter(topic =>
+                topic.label.toLowerCase().includes(topicSearch.trim().toLowerCase())
+              ).map(topic => {
+                const isSelected = activePreset === topic.id && !customSituation.trim();
+                return (
+                  <button
+                    key={topic.id}
+                    type="button"
+                    onClick={() => {
+                      setActivePreset(topic.id);
+                      setCustomSituation('');
+                      setShowMoreTopics(false);
+                      setTopicSearch('');
+                      handleGenerateScenario(`${topic.label} (invent a fresh, specific B1 everyday situation)`);
+                    }}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      background: isSelected ? 'rgba(59, 130, 246, 0.25)' : 'rgba(255, 255, 255, 0.04)',
+                      border: isSelected ? '1px solid var(--color-verb)' : '1px solid rgba(255, 255, 255, 0.09)',
+                      color: isSelected ? '#fff' : 'var(--text-secondary)',
+                      fontSize: '12px',
+                      fontWeight: isSelected ? '700' : '500',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <span style={{ fontSize: '15px', flexShrink: 0 }}>{topic.icon}</span>
+                    <span style={{ lineHeight: 1.3 }}>{topic.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
 
     </div>
