@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { queryGemini } from '../utils/geminiApi';
+import {
+  getSupportedAudioMimeType,
+  transcribeWithGroqWhisper,
+  computeSpeechStats
+} from '../utils/groqWhisper';
 
 const PRESET_SITUATIONS = [
   {
@@ -115,7 +120,10 @@ export default function FluencyPractice({
   availableModels,
   fallbackNotice,
   setFallbackNotice,
-  speakGermanText
+  speakGermanText,
+  groqApiKey = '',
+  sttEngine = 'browser',
+  onOpenGroqKeyModal
 }) {
   const [currentScenario, setCurrentScenario] = useState(() => {
     const saved = localStorage.getItem('b1_fluency_current_scenario');
@@ -205,11 +213,40 @@ export default function FluencyPractice({
     };
   }, [critiqueResult]);
 
-  // Speech Recognition state
+  // Speech Recognition & Groq Whisper state
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef(null);
   const isListeningRef = useRef(false);
   const sessionBaseTextRef = useRef('');
+
+  const [isWhisperRecording, setIsWhisperRecording] = useState(false);
+  const [isWhisperTranscribing, setIsWhisperTranscribing] = useState(false);
+  const [whisperSeconds, setWhisperSeconds] = useState(0);
+  const [whisperError, setWhisperError] = useState('');
+  const [fluencyRecordings, setFluencyRecordings] = useState([]);
+  const [fluencyStats, setFluencyStats] = useState(null);
+
+  const mediaRecorderRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const whisperTimerRef = useRef(null);
+  const whisperBaseTextRef = useRef('');
+  const recordingStartTimeRef = useRef(0);
+  const fluencyRecordingsRef = useRef([]);
+
+  useEffect(() => {
+    fluencyRecordingsRef.current = fluencyRecordings;
+  }, [fluencyRecordings]);
+
+  const clearFluencyRecordings = () => {
+    fluencyRecordingsRef.current.forEach(rec => {
+      if (rec?.audioUrl) {
+        try { URL.revokeObjectURL(rec.audioUrl); } catch (e) {}
+      }
+    });
+    fluencyRecordingsRef.current = [];
+    setFluencyRecordings([]);
+  };
 
   // Save current scenario to localStorage
   useEffect(() => {
@@ -234,13 +271,12 @@ export default function FluencyPractice({
       };
 
       rec.onresult = (event) => {
-        let sessionTranscript = '';
+        const chunks = [];
         for (let i = 0; i < event.results.length; ++i) {
-          if (event.results[i][0]) {
-            sessionTranscript += event.results[i][0].transcript;
-          }
+          const part = event.results[i][0]?.transcript?.trim();
+          if (part) chunks.push(part);
         }
-        const cleanedSession = sessionTranscript.trim();
+        const cleanedSession = chunks.join(' ').replace(/\s+/g, ' ').trim();
         const base = sessionBaseTextRef.current;
         setUserTranslation(base ? (base + ' ' + cleanedSession) : cleanedSession);
       };
@@ -262,12 +298,136 @@ export default function FluencyPractice({
       if (recognitionRef.current) {
         recognitionRef.current.abort();
       }
+      if (whisperTimerRef.current) {
+        clearInterval(whisperTimerRef.current);
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try { mediaRecorderRef.current.stop(); } catch (e) {}
+      }
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach(t => t.stop());
+      }
+      fluencyRecordingsRef.current.forEach(rec => {
+        if (rec?.audioUrl) {
+          try { URL.revokeObjectURL(rec.audioUrl); } catch (e) {}
+        }
+      });
     };
   }, []);
 
+  const formatDuration = (secs) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
+  };
+
+  const toggleWhisperRecording = async () => {
+    if (!groqApiKey) {
+      if (onOpenGroqKeyModal) onOpenGroqKeyModal();
+      return;
+    }
+
+    if (isWhisperTranscribing) return;
+
+    if (isWhisperRecording) {
+      if (whisperTimerRef.current) {
+        clearInterval(whisperTimerRef.current);
+        whisperTimerRef.current = null;
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+      return;
+    }
+
+    if (isListening && recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch (e) {}
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setWhisperError('Audio recording is not supported in this browser.');
+      return;
+    }
+
+    setWhisperError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+
+      const { mimeType } = getSupportedAudioMimeType();
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      audioChunksRef.current = [];
+      whisperBaseTextRef.current = userTranslation ? userTranslation.trim() : '';
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        if (whisperTimerRef.current) {
+          clearInterval(whisperTimerRef.current);
+          whisperTimerRef.current = null;
+        }
+        if (mediaStreamRef.current) {
+          mediaStreamRef.current.getTracks().forEach(t => t.stop());
+          mediaStreamRef.current = null;
+        }
+        setIsWhisperRecording(false);
+
+        const blobType = recorder.mimeType || mimeType || 'audio/webm';
+        const audioBlob = new Blob(audioChunksRef.current, { type: blobType });
+        audioChunksRef.current = [];
+
+        if (audioBlob.size === 0) return;
+
+        const elapsedSec = Math.max(0.5, (Date.now() - recordingStartTimeRef.current) / 1000);
+        setIsWhisperTranscribing(true);
+        try {
+          const { text: transcript, duration, segments } = await transcribeWithGroqWhisper({
+            audioBlob,
+            apiKey: groqApiKey,
+            language: 'de'
+          });
+          if (transcript) {
+            const base = whisperBaseTextRef.current;
+            setUserTranslation(base ? `${base} ${transcript}` : transcript);
+          }
+          const durationSec = typeof duration === 'number' && duration > 0 ? duration : elapsedSec;
+          const audioUrl = URL.createObjectURL(audioBlob);
+          setFluencyRecordings(prev => [...prev, { durationSec, segments, audioUrl }]);
+        } catch (err) {
+          console.error('Groq Whisper transcription error in Fluency:', err);
+          setWhisperError(`Whisper error: ${err.message}`);
+        } finally {
+          setIsWhisperTranscribing(false);
+        }
+      };
+
+      recordingStartTimeRef.current = Date.now();
+      recorder.start(250);
+      setIsWhisperRecording(true);
+      setWhisperSeconds(0);
+      whisperTimerRef.current = setInterval(() => {
+        setWhisperSeconds(prev => prev + 1);
+      }, 1000);
+    } catch (err) {
+      console.error('Microphone access error in Fluency:', err);
+      setWhisperError('Microphone access denied or unavailable.');
+      setIsWhisperRecording(false);
+    }
+  };
+
   const toggleMic = () => {
+    if (sttEngine === 'whisper') {
+      toggleWhisperRecording();
+      return;
+    }
+
     if (!recognitionRef.current) {
-      alert("Speech recognition is not supported in this browser. Please try Google Chrome or Safari.");
+      alert("Speech recognition is not supported in this browser. Try Google Chrome, Safari, or switch to Whisper.");
       return;
     }
 
@@ -311,10 +471,15 @@ export default function FluencyPractice({
 
     setIsGenerating(true);
     setCritiqueResult(null);
+    setFluencyStats(null);
     setUserTranslation('');
+    clearFluencyRecordings();
 
     if (isListening && recognitionRef.current) {
       recognitionRef.current.stop();
+    }
+    if (isWhisperRecording && mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try { mediaRecorderRef.current.stop(); } catch (e) {}
     }
 
     if (!apiKey) {
@@ -435,6 +600,7 @@ Output raw JSON only. Do not wrap in markdown code fences.`;
       recognitionRef.current.stop();
     }
 
+    setFluencyStats(computeSpeechStats({ text: userTranslation.trim(), recordings: fluencyRecordings }));
     setIsEvaluating(true);
 
     if (!apiKey) {
@@ -1214,32 +1380,45 @@ Output raw JSON only.`;
                   <button
                     type="button"
                     onClick={toggleMic}
+                    disabled={isWhisperTranscribing}
                     style={{
                       padding: '6px 14px',
                       borderRadius: '20px',
-                      border: isListening ? '1px solid #ef4444' : '1px solid rgba(255, 255, 255, 0.15)',
-                      background: isListening ? 'rgba(239, 68, 68, 0.2)' : 'rgba(255, 255, 255, 0.06)',
-                      color: isListening ? '#fca5a5' : '#fff',
+                      border: (isListening || isWhisperRecording) ? '1px solid #ef4444' : '1px solid rgba(255, 255, 255, 0.15)',
+                      background: (isListening || isWhisperRecording) ? 'rgba(239, 68, 68, 0.2)' : 'rgba(255, 255, 255, 0.06)',
+                      color: (isListening || isWhisperRecording) ? '#fca5a5' : '#fff',
                       fontSize: '12px',
                       fontWeight: '700',
-                      cursor: 'pointer',
+                      cursor: isWhisperTranscribing ? 'not-allowed' : 'pointer',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '6px',
                       transition: 'all 0.2s ease'
                     }}
-                    title={isListening ? "Click to stop dictation" : "Click to speak in German"}
+                    title={isWhisperTranscribing ? "Transcribing..." : ((isListening || isWhisperRecording) ? "Click to stop dictation" : (sttEngine === 'whisper' ? "Record German with Groq Whisper" : "Click to speak in German"))}
                   >
-                    <span style={{ fontSize: '14px', animation: isListening ? 'pulse 1s infinite' : 'none' }}>
-                      {isListening ? '🛑' : '🎙️'}
+                    <span style={{ fontSize: '14px', animation: (isListening || isWhisperRecording) ? 'pulse 1s infinite' : 'none' }}>
+                      {isWhisperTranscribing ? '⏳' : ((isListening || isWhisperRecording) ? '🛑' : '🎙️')}
                     </span>
-                    <span>{isListening ? 'Listening (Speaking)...' : 'Dictate German'}</span>
+                    <span>
+                      {isWhisperTranscribing
+                        ? 'Transcribing...'
+                        : isWhisperRecording
+                          ? `Stop Whisper (${formatDuration(whisperSeconds)})`
+                          : isListening
+                            ? 'Listening (Speaking)...'
+                            : (sttEngine === 'whisper' && groqApiKey ? 'Dictate (Whisper)' : 'Dictate German')}
+                    </span>
                   </button>
 
                   {userTranslation && (
                     <button
                       type="button"
-                      onClick={() => setUserTranslation('')}
+                      onClick={() => {
+                        setUserTranslation('');
+                        setFluencyStats(null);
+                        clearFluencyRecordings();
+                      }}
                       style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '12px', cursor: 'pointer', padding: '4px 8px' }}
                     >
                       Clear
@@ -1247,6 +1426,31 @@ Output raw JSON only.`;
                   )}
                 </div>
               </div>
+
+              {(isWhisperRecording || isWhisperTranscribing || whisperError) && (
+                <div style={{
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  fontWeight: '600',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '8px',
+                  background: isWhisperRecording ? 'rgba(239, 68, 68, 0.14)' : (isWhisperTranscribing ? 'rgba(59, 130, 246, 0.14)' : 'rgba(239, 68, 68, 0.14)'),
+                  border: isWhisperRecording ? '1px solid rgba(239, 68, 68, 0.4)' : (isWhisperTranscribing ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid rgba(239, 68, 68, 0.4)'),
+                  color: isWhisperRecording ? '#fca5a5' : (isWhisperTranscribing ? '#93c5fd' : '#fca5a5')
+                }}>
+                  <span>
+                    {isWhisperRecording && `🔴 Whisper recording (${formatDuration(whisperSeconds)}) — Click Stop Whisper when finished`}
+                    {isWhisperTranscribing && '✨ Whisper is transcribing your German...'}
+                    {!isWhisperRecording && !isWhisperTranscribing && whisperError}
+                  </span>
+                  {whisperError && !isWhisperRecording && !isWhisperTranscribing && (
+                    <button type="button" onClick={() => setWhisperError('')} style={{ background: 'none', border: 'none', color: '#fca5a5', cursor: 'pointer', fontSize: '12px' }}>✕</button>
+                  )}
+                </div>
+              )}
 
               {/* Translation Textarea */}
               <textarea
@@ -1259,7 +1463,7 @@ Output raw JSON only.`;
                   padding: '14px 16px',
                   borderRadius: '12px',
                   background: 'rgba(0, 0, 0, 0.35)',
-                  border: isListening ? '1px solid #ef4444' : '1px solid var(--border-color)',
+                  border: (isListening || isWhisperRecording) ? '1px solid #ef4444' : '1px solid var(--border-color)',
                   color: '#fff',
                   fontSize: '15px',
                   lineHeight: 1.6,
@@ -1321,6 +1525,132 @@ Output raw JSON only.`;
               border: '1px solid rgba(255, 255, 255, 0.1)',
               animation: 'fadeIn 0.3s ease'
             }}>
+              {/* Speech & Fluency Stats Card */}
+              {fluencyStats && (
+                <div style={{
+                  background: 'rgba(16, 185, 129, 0.06)',
+                  border: '1px solid rgba(16, 185, 129, 0.25)',
+                  padding: '14px 16px',
+                  borderRadius: '12px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ fontSize: '11px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.5px', color: '#6ee7b7', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span>📊</span>
+                      <span>Speech &amp; Fluency Stats</span>
+                    </div>
+                    {fluencyStats.hasAudio && (
+                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: '600' }}>
+                        🎙️ {fluencyStats.totalDurationSec}s recorded
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: '8px' }}>
+                    {fluencyStats.hasAudio && (
+                      <>
+                        <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '8px 10px' }}>
+                          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Fluency (Pace)</div>
+                          <div style={{ fontSize: '18px', fontWeight: '800', color: '#fff', marginTop: '2px' }}>{fluencyStats.wpm} WPM</div>
+                          <div style={{ fontSize: '10.5px', color: '#6ee7b7', marginTop: '2px' }}>
+                            {fluencyStats.secPerWord}s/word · {fluencyStats.paceLabel}
+                          </div>
+                        </div>
+
+                        <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '8px 10px' }}>
+                          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Net Speaking Pace</div>
+                          <div style={{ fontSize: '18px', fontWeight: '800', color: '#93c5fd', marginTop: '2px' }}>{fluencyStats.netWpm} WPM</div>
+                          <div style={{ fontSize: '10.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>Excl. pauses</div>
+                        </div>
+
+                        {fluencyStats.clarityPct !== null && (
+                          <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '8px 10px' }}>
+                            <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Whisper Clarity</div>
+                            <div style={{
+                              fontSize: '18px',
+                              fontWeight: '800',
+                              color: fluencyStats.clarityPct >= 75 ? '#4ade80' : (fluencyStats.clarityPct >= 58 ? '#facc15' : '#f87171'),
+                              marginTop: '2px'
+                            }}>
+                              {fluencyStats.clarityPct}%
+                            </div>
+                            <div style={{ fontSize: '10.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                              {fluencyStats.clarityLabel}
+                            </div>
+                          </div>
+                        )}
+
+                        <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '8px 10px' }}>
+                          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Speaking vs. Pauses</div>
+                          <div style={{ fontSize: '18px', fontWeight: '800', color: '#fff', marginTop: '2px' }}>{fluencyStats.speakingRatioPct}%</div>
+                          <div style={{ fontSize: '10.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                            {fluencyStats.pauseSec}s pauses · max {fluencyStats.longestPauseSec}s
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '8px 10px' }}>
+                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Words &amp; Sentences</div>
+                      <div style={{ fontSize: '18px', fontWeight: '800', color: '#fff', marginTop: '2px' }}>{fluencyStats.wordCount} words</div>
+                      <div style={{ fontSize: '10.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                        {fluencyStats.sentenceCount} sent. · avg {fluencyStats.avgWordsPerSentence} w/s
+                      </div>
+                    </div>
+
+                    <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '8px 10px' }}>
+                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Vocabulary Variety</div>
+                      <div style={{ fontSize: '18px', fontWeight: '800', color: '#c4b5fd', marginTop: '2px' }}>{fluencyStats.vocabRichnessPct}%</div>
+                      <div style={{ fontSize: '10.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                        {fluencyStats.uniqueWordCount} unique words
+                      </div>
+                    </div>
+
+                    <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '8px 10px' }}>
+                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Filler Words</div>
+                      <div style={{ fontSize: '18px', fontWeight: '800', color: fluencyStats.fillerCount === 0 ? '#4ade80' : '#facc15', marginTop: '2px' }}>
+                        {fluencyStats.fillerCount}
+                      </div>
+                      <div style={{ fontSize: '10.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                        {fluencyStats.fillerCount === 0 ? 'Clean delivery' : 'äh / also / halt'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {fluencyStats.lowestClaritySegment && (
+                    <div style={{
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      background: 'rgba(245, 158, 11, 0.1)',
+                      border: '1px solid rgba(245, 158, 11, 0.3)',
+                      fontSize: '12px',
+                      color: '#fde68a'
+                    }}>
+                      🎯 <strong>Hardest to catch ({fluencyStats.lowestClaritySegment.clarityPct}% clarity):</strong> &ldquo;{fluencyStats.lowestClaritySegment.text}&rdquo;
+                    </div>
+                  )}
+
+                  {fluencyRecordings.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '8px' }}>
+                      <div style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                        🎧 Listen to Your Recording{fluencyRecordings.length > 1 ? 's' : ''}
+                      </div>
+                      {fluencyRecordings.map((rec, rIdx) => (
+                        <div key={rIdx} style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          {fluencyRecordings.length > 1 && (
+                            <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '600' }}>
+                              Clip {rIdx + 1} ({rec.durationSec}s)
+                            </span>
+                          )}
+                          <audio controls src={rec.audioUrl} style={{ height: '32px', flexGrow: 1, minWidth: '200px' }} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               
               {/* Header Status & Score */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>

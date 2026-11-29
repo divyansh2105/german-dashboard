@@ -948,6 +948,12 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
             fallbackNotice={fallbackNotice}
             setFallbackNotice={setFallbackNotice}
             speakGermanText={speakGermanText}
+            groqApiKey={groqApiKey}
+            sttEngine={sttEngine}
+            onOpenGroqKeyModal={() => {
+              setTempGroqKey(groqApiKey || '');
+              setShowGroqKeyModal(true);
+            }}
           />
         )}
 
