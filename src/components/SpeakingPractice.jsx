@@ -4,7 +4,8 @@ import {
   GROQ_API_KEY_STORAGE,
   STT_ENGINE_STORAGE,
   getSupportedAudioMimeType,
-  transcribeWithGroqWhisper
+  transcribeWithGroqWhisper,
+  computeSpeechStats
 } from '../utils/groqWhisper';
 import FluencyPractice from './FluencyPractice';
 
@@ -188,6 +189,8 @@ export default function SpeakingPractice() {
   const [isWhisperTranscribing, setIsWhisperTranscribing] = useState(false);
   const [whisperSeconds, setWhisperSeconds] = useState(0);
   const [whisperError, setWhisperError] = useState('');
+  const [paragraphRecordings, setParagraphRecordings] = useState([]);
+  const [evaluationStats, setEvaluationStats] = useState(null);
 
   const chatEndRef = useRef(null);
   const chatInputRef = useRef(null);
@@ -199,6 +202,27 @@ export default function SpeakingPractice() {
   const audioChunksRef = useRef([]);
   const whisperTimerRef = useRef(null);
   const whisperBaseTextRef = useRef('');
+  const recordingStartTimeRef = useRef(0);
+  const paragraphRecordingsRef = useRef([]);
+  const activeModeRef = useRef(activeMode);
+
+  useEffect(() => {
+    paragraphRecordingsRef.current = paragraphRecordings;
+  }, [paragraphRecordings]);
+
+  useEffect(() => {
+    activeModeRef.current = activeMode;
+  }, [activeMode]);
+
+  const clearParagraphRecordings = () => {
+    paragraphRecordingsRef.current.forEach(rec => {
+      if (rec?.audioUrl) {
+        try { URL.revokeObjectURL(rec.audioUrl); } catch (e) {}
+      }
+    });
+    paragraphRecordingsRef.current = [];
+    setParagraphRecordings([]);
+  };
 
   // Auto-resize chat textarea to fit user's text dynamically without scrolling
   useEffect(() => {
@@ -289,6 +313,11 @@ export default function SpeakingPractice() {
       if (mediaStreamRef.current) {
         mediaStreamRef.current.getTracks().forEach(t => t.stop());
       }
+      paragraphRecordingsRef.current.forEach(rec => {
+        if (rec?.audioUrl) {
+          try { URL.revokeObjectURL(rec.audioUrl); } catch (e) {}
+        }
+      });
     };
   }, []);
 
@@ -395,9 +424,10 @@ export default function SpeakingPractice() {
 
         if (audioBlob.size === 0) return;
 
+        const elapsedSec = Math.max(0.5, (Date.now() - recordingStartTimeRef.current) / 1000);
         setIsWhisperTranscribing(true);
         try {
-          const transcript = await transcribeWithGroqWhisper({
+          const { text: transcript, duration, segments } = await transcribeWithGroqWhisper({
             audioBlob,
             apiKey: groqApiKey,
             language: 'de'
@@ -405,6 +435,11 @@ export default function SpeakingPractice() {
           if (transcript) {
             const base = whisperBaseTextRef.current;
             setUserInput(base ? `${base} ${transcript}` : transcript);
+          }
+          if (activeModeRef.current === 'evaluation') {
+            const durationSec = typeof duration === 'number' && duration > 0 ? duration : elapsedSec;
+            const audioUrl = URL.createObjectURL(audioBlob);
+            setParagraphRecordings(prev => [...prev, { durationSec, segments, audioUrl }]);
           }
         } catch (err) {
           console.error('Groq Whisper transcription error:', err);
@@ -414,6 +449,7 @@ export default function SpeakingPractice() {
         }
       };
 
+      recordingStartTimeRef.current = Date.now();
       recorder.start(250);
       setIsWhisperRecording(true);
       setWhisperSeconds(0);
@@ -589,6 +625,7 @@ CRITICAL FEEDBACK & TIP DIRECTIVES FOR USER'S SPOKEN RESPONSES:
 
     setIsLoading(true);
     setEvaluationResult(null);
+    setEvaluationStats(computeSpeechStats({ text: paragraphText, recordings: paragraphRecordings }));
 
     const systemInstruction = `You are a helpful German grammar tutor evaluating a B1 student's written or spoken paragraph.
 Analyze the paragraph they provide sentence-by-sentence.
@@ -849,7 +886,9 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
               localStorage.setItem('b1_speaking_active_mode', 'conversation');
               setUserInput('');
               setEvaluationResult(null);
+              setEvaluationStats(null);
               setActiveTopicHelp(null);
+              clearParagraphRecordings();
             }}
             className={`nav-button ${activeMode === 'conversation' ? 'active' : ''}`}
             style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
@@ -863,7 +902,9 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
               localStorage.setItem('b1_speaking_active_mode', 'evaluation');
               setUserInput('');
               setEvaluationResult(null);
+              setEvaluationStats(null);
               setActiveTopicHelp(null);
+              clearParagraphRecordings();
             }}
             className={`nav-button ${activeMode === 'evaluation' ? 'active' : ''}`}
             style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
@@ -1204,7 +1245,11 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
                     {userInput.length > 0 && (
                       <button
                         type="button"
-                        onClick={() => setUserInput('')}
+                        onClick={() => {
+                          setUserInput('');
+                          setEvaluationStats(null);
+                          clearParagraphRecordings();
+                        }}
                         style={{
                           background: 'rgba(255,255,255,0.05)',
                           border: 'none',
@@ -1262,7 +1307,165 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
             {/* Results display */}
             {evaluationResult && !isLoading && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', animation: 'fadeIn 0.3s ease' }}>
-                
+
+                {/* Speech & Fluency Stats Card */}
+                {evaluationStats && (
+                  <div style={{
+                    background: 'rgba(16, 185, 129, 0.06)',
+                    border: '1px solid rgba(16, 185, 129, 0.25)',
+                    padding: '16px',
+                    borderRadius: '12px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '14px'
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                      <div style={{ fontSize: '11px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.5px', color: '#6ee7b7', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span>📊</span>
+                        <span>Speech &amp; Fluency Stats</span>
+                      </div>
+                      {evaluationStats.hasAudio && (
+                        <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: '600' }}>
+                          🎙️ {evaluationStats.totalDurationSec}s recorded
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Metrics Grid */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '10px' }}>
+                      {evaluationStats.hasAudio && (
+                        <>
+                          <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '10px 12px' }}>
+                            <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Fluency (Pace)</div>
+                            <div style={{ fontSize: '19px', fontWeight: '800', color: '#fff', marginTop: '2px' }}>{evaluationStats.wpm} WPM</div>
+                            <div style={{ fontSize: '11px', color: '#6ee7b7', marginTop: '2px' }}>
+                              {evaluationStats.secPerWord}s/word · {evaluationStats.paceLabel}
+                            </div>
+                          </div>
+
+                          <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '10px 12px' }}>
+                            <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Net Speaking Pace</div>
+                            <div style={{ fontSize: '19px', fontWeight: '800', color: '#93c5fd', marginTop: '2px' }}>{evaluationStats.netWpm} WPM</div>
+                            <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                              Excl. pauses
+                            </div>
+                          </div>
+
+                          {evaluationStats.clarityPct !== null && (
+                            <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '10px 12px' }}>
+                              <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Whisper Clarity</div>
+                              <div style={{
+                                fontSize: '19px',
+                                fontWeight: '800',
+                                color: evaluationStats.clarityPct >= 75 ? '#4ade80' : (evaluationStats.clarityPct >= 58 ? '#facc15' : '#f87171'),
+                                marginTop: '2px'
+                              }}>
+                                {evaluationStats.clarityPct}%
+                              </div>
+                              <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                                {evaluationStats.clarityLabel}
+                              </div>
+                            </div>
+                          )}
+
+                          <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '10px 12px' }}>
+                            <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Speaking vs. Pauses</div>
+                            <div style={{ fontSize: '19px', fontWeight: '800', color: '#fff', marginTop: '2px' }}>{evaluationStats.speakingRatioPct}%</div>
+                            <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                              {evaluationStats.pauseSec}s pauses · max {evaluationStats.longestPauseSec}s
+                            </div>
+                          </div>
+                        </>
+                      )}
+
+                      <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '10px 12px' }}>
+                        <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Words &amp; Sentences</div>
+                        <div style={{ fontSize: '19px', fontWeight: '800', color: '#fff', marginTop: '2px' }}>{evaluationStats.wordCount} words</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                          {evaluationStats.sentenceCount} sent. · avg {evaluationStats.avgWordsPerSentence} w/s
+                        </div>
+                      </div>
+
+                      <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '10px 12px' }}>
+                        <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Vocabulary Variety</div>
+                        <div style={{ fontSize: '19px', fontWeight: '800', color: '#c4b5fd', marginTop: '2px' }}>{evaluationStats.vocabRichnessPct}%</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                          {evaluationStats.uniqueWordCount} unique words
+                        </div>
+                      </div>
+
+                      <div style={{ background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '10px', padding: '10px 12px' }}>
+                        <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Filler Words</div>
+                        <div style={{ fontSize: '19px', fontWeight: '800', color: evaluationStats.fillerCount === 0 ? '#4ade80' : '#facc15', marginTop: '2px' }}>
+                          {evaluationStats.fillerCount}
+                        </div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                          {evaluationStats.fillerCount === 0 ? 'Clean delivery' : 'äh / also / halt'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Lowest Clarity Segment Callout */}
+                    {evaluationStats.lowestClaritySegment && (
+                      <div style={{
+                        padding: '8px 12px',
+                        borderRadius: '8px',
+                        background: 'rgba(245, 158, 11, 0.1)',
+                        border: '1px solid rgba(245, 158, 11, 0.3)',
+                        fontSize: '12px',
+                        color: '#fde68a'
+                      }}>
+                        🎯 <strong>Hardest to catch ({evaluationStats.lowestClaritySegment.clarityPct}% clarity):</strong> &ldquo;{evaluationStats.lowestClaritySegment.text}&rdquo;
+                      </div>
+                    )}
+
+                    {/* B1 Connectors Detected */}
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', fontSize: '11.5px' }}>
+                      <span style={{ color: 'var(--text-muted)', fontWeight: '700' }}>🔗 B1 Connectors used:</span>
+                      {evaluationStats.connectorsFound.length > 0 ? (
+                        evaluationStats.connectorsFound.map(conn => (
+                          <span
+                            key={conn}
+                            style={{
+                              padding: '2px 8px',
+                              borderRadius: '6px',
+                              background: 'rgba(139, 92, 246, 0.2)',
+                              border: '1px solid rgba(139, 92, 246, 0.4)',
+                              color: '#ddd6fe',
+                              fontWeight: '700'
+                            }}
+                          >
+                            {conn}
+                          </span>
+                        ))
+                      ) : (
+                        <span style={{ color: 'var(--text-secondary)', fontStyle: 'italic' }}>
+                          None detected — try adding weil, obwohl, dass, or deshalb!
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Self-Playback Audio Clips */}
+                    {paragraphRecordings.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '10px' }}>
+                        <div style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                          🎧 Listen to Your Recording{paragraphRecordings.length > 1 ? 's' : ''}
+                        </div>
+                        {paragraphRecordings.map((rec, rIdx) => (
+                          <div key={rIdx} style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                            {paragraphRecordings.length > 1 && (
+                              <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '600' }}>
+                                Clip {rIdx + 1} ({rec.durationSec}s)
+                              </span>
+                            )}
+                            <audio controls src={rec.audioUrl} style={{ height: '34px', flexGrow: 1, minWidth: '200px' }} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Overall feedback banner */}
                 <div style={{ background: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--border-color)', padding: '16px', borderRadius: '12px' }}>
                   <div style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: '6px' }}>
