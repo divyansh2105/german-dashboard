@@ -205,6 +205,7 @@ export default function SpeakingPractice() {
   const recordingStartTimeRef = useRef(0);
   const paragraphRecordingsRef = useRef([]);
   const activeModeRef = useRef(activeMode);
+  const messagesRef = useRef(messages);
 
   useEffect(() => {
     paragraphRecordingsRef.current = paragraphRecordings;
@@ -213,6 +214,10 @@ export default function SpeakingPractice() {
   useEffect(() => {
     activeModeRef.current = activeMode;
   }, [activeMode]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   const clearParagraphRecordings = () => {
     paragraphRecordingsRef.current.forEach(rec => {
@@ -317,6 +322,13 @@ export default function SpeakingPractice() {
       paragraphRecordingsRef.current.forEach(rec => {
         if (rec?.audioUrl) {
           try { URL.revokeObjectURL(rec.audioUrl); } catch (e) {}
+        }
+      });
+      messagesRef.current.forEach(msg => {
+        if (Array.isArray(msg?.audioUrls)) {
+          msg.audioUrls.forEach(url => {
+            try { URL.revokeObjectURL(url); } catch (e) {}
+          });
         }
       });
     };
@@ -686,6 +698,15 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
 
   const handleClearHistory = () => {
     if (window.confirm("Möchtest du den Gesprächsverlauf zurücksetzen?")) {
+      messagesRef.current.forEach(msg => {
+        if (Array.isArray(msg?.audioUrls)) {
+          msg.audioUrls.forEach(url => {
+            try { URL.revokeObjectURL(url); } catch (e) {}
+          });
+        }
+      });
+      clearParagraphRecordings();
+      localStorage.removeItem('b1_speaking_chat_history');
       setMessages([
         {
           role: 'model',
