@@ -56,6 +56,8 @@ export async function transcribeWithGroqWhisper({
   formData.append('model', 'whisper-large-v3-turbo');
   formData.append('language', language);
   formData.append('response_format', 'verbose_json');
+  formData.append('timestamp_granularities[]', 'word');
+  formData.append('timestamp_granularities[]', 'segment');
   formData.append('temperature', '0');
   if (prompt) {
     formData.append('prompt', prompt);
@@ -78,7 +80,8 @@ export async function transcribeWithGroqWhisper({
   return {
     text: (data.text || '').trim(),
     duration: typeof data.duration === 'number' ? data.duration : null,
-    segments: Array.isArray(data.segments) ? data.segments : []
+    segments: Array.isArray(data.segments) ? data.segments : [],
+    words: Array.isArray(data.words) ? data.words : []
   };
 }
 
@@ -145,39 +148,35 @@ export function computeSpeechStats({ text = '', recordings = [] }) {
   if (wpm < 75) paceLabel = 'Slow / Deliberate';
   else if (wpm > 120) paceLabel = 'Fluent Pace';
 
-  let activeSpeakingSec = 0;
+  const PAUSE_THRESHOLD_SEC = 0.4;
+  const LONG_PAUSE_THRESHOLD_SEC = 1.0;
+
+  let totalPauseSec = 0;
   let longestPauseSec = 0;
   let longPauseCount = 0;
   let weightedLogProbSum = 0;
   let logProbWeightSum = 0;
   let lowestClaritySegment = null;
 
+  const recordGap = (gap) => {
+    if (gap >= PAUSE_THRESHOLD_SEC) {
+      totalPauseSec += gap;
+      if (gap > longestPauseSec) longestPauseSec = gap;
+    }
+    if (gap >= LONG_PAUSE_THRESHOLD_SEC) {
+      longPauseCount += 1;
+    }
+  };
+
   validRecordings.forEach(rec => {
     const segs = Array.isArray(rec.segments)
       ? rec.segments.filter(s => typeof s.no_speech_prob !== 'number' || s.no_speech_prob < 0.7)
       : [];
 
-    if (segs.length === 0) {
-      activeSpeakingSec += rec.durationSec;
-      return;
-    }
-
-    let prevEnd = 0;
-    segs.forEach((seg, idx) => {
-      const start = typeof seg.start === 'number' ? Math.max(0, seg.start) : prevEnd;
+    segs.forEach((seg) => {
+      const start = typeof seg.start === 'number' ? Math.max(0, seg.start) : 0;
       const end = typeof seg.end === 'number' ? Math.max(start, seg.end) : start;
       const segDur = Math.max(0.1, end - start);
-      activeSpeakingSec += segDur;
-
-      if (idx > 0) {
-        const gap = Math.max(0, start - prevEnd);
-        if (gap > longestPauseSec) longestPauseSec = gap;
-        if (gap > 1.5) longPauseCount += 1;
-      } else if (start > 1.5) {
-        if (start > longestPauseSec) longestPauseSec = start;
-        longPauseCount += 1;
-      }
-      prevEnd = end;
 
       if (typeof seg.avg_logprob === 'number') {
         weightedLogProbSum += seg.avg_logprob * segDur;
@@ -191,17 +190,41 @@ export function computeSpeechStats({ text = '', recordings = [] }) {
       }
     });
 
-    const trailingGap = Math.max(0, rec.durationSec - prevEnd);
-    if (trailingGap > 1.5) {
-      if (trailingGap > longestPauseSec) longestPauseSec = trailingGap;
-      longPauseCount += 1;
+    const rawItems = Array.isArray(rec.words) && rec.words.length > 0 ? rec.words : segs;
+    const intervals = rawItems
+      .map(item => {
+        if (typeof item?.start !== 'number' || typeof item?.end !== 'number') return null;
+        const start = Math.max(0, Math.min(rec.durationSec, item.start));
+        const end = Math.max(start, Math.min(rec.durationSec, item.end));
+        return [start, end];
+      })
+      .filter(Boolean)
+      .sort((a, b) => a[0] - b[0]);
+
+    if (intervals.length === 0) return;
+
+    const merged = [intervals[0].slice()];
+    for (let i = 1; i < intervals.length; i += 1) {
+      const prev = merged[merged.length - 1];
+      const curr = intervals[i];
+      if (curr[0] <= prev[1]) {
+        prev[1] = Math.max(prev[1], curr[1]);
+      } else {
+        merged.push(curr.slice());
+      }
     }
+
+    recordGap(merged[0][0]);
+    for (let i = 1; i < merged.length; i += 1) {
+      recordGap(Math.max(0, merged[i][0] - merged[i - 1][1]));
+    }
+    recordGap(Math.max(0, rec.durationSec - merged[merged.length - 1][1]));
   });
 
-  activeSpeakingSec = Math.min(totalDurationSec, Number(activeSpeakingSec.toFixed(1)));
-  const pauseSec = Math.max(0, Number((totalDurationSec - activeSpeakingSec).toFixed(1)));
+  const pauseSec = Math.min(totalDurationSec, Number(totalPauseSec.toFixed(1)));
+  const activeSpeakingSec = Math.max(0.1, Number((totalDurationSec - pauseSec).toFixed(1)));
   const speakingRatioPct = totalDurationSec > 0
-    ? Math.min(100, Math.round((activeSpeakingSec / totalDurationSec) * 100))
+    ? Math.max(0, Math.min(100, Math.round((activeSpeakingSec / totalDurationSec) * 100)))
     : 100;
   const netWpm = activeSpeakingSec > 0 && wordCount > 0
     ? Math.round((wordCount / activeSpeakingSec) * 60)

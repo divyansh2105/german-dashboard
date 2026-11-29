@@ -386,7 +386,7 @@ export default function FluencyPractice({
         const elapsedSec = Math.max(0.5, (Date.now() - recordingStartTimeRef.current) / 1000);
         setIsWhisperTranscribing(true);
         try {
-          const { text: transcript, duration, segments } = await transcribeWithGroqWhisper({
+          const { text: transcript, duration, segments, words } = await transcribeWithGroqWhisper({
             audioBlob,
             apiKey: groqApiKey,
             language: 'de'
@@ -397,7 +397,7 @@ export default function FluencyPractice({
           }
           const durationSec = typeof duration === 'number' && duration > 0 ? duration : elapsedSec;
           const audioUrl = URL.createObjectURL(audioBlob);
-          setFluencyRecordings(prev => [...prev, { durationSec, segments, audioUrl }]);
+          setFluencyRecordings(prev => [...prev, { durationSec, segments, words, audioUrl }]);
         } catch (err) {
           console.error('Groq Whisper transcription error in Fluency:', err);
           setWhisperError(`Whisper error: ${err.message}`);
