@@ -440,7 +440,7 @@ export default function SpeakingPractice() {
         const elapsedSec = Math.max(0.5, (Date.now() - recordingStartTimeRef.current) / 1000);
         setIsWhisperTranscribing(true);
         try {
-          const { text: transcript, duration, segments, words } = await transcribeWithGroqWhisper({
+          const { text: transcript, duration, segments, words, audioAnalysis } = await transcribeWithGroqWhisper({
             audioBlob,
             apiKey: groqApiKey,
             language: 'de'
@@ -452,7 +452,7 @@ export default function SpeakingPractice() {
           if (activeModeRef.current === 'evaluation' || activeModeRef.current === 'conversation') {
             const durationSec = typeof duration === 'number' && duration > 0 ? duration : elapsedSec;
             const audioUrl = URL.createObjectURL(audioBlob);
-            setParagraphRecordings(prev => [...prev, { durationSec, segments, words, audioUrl }]);
+            setParagraphRecordings(prev => [...prev, { durationSec, segments, words, audioAnalysis, audioUrl }]);
           }
         } catch (err) {
           console.error('Groq Whisper transcription error:', err);

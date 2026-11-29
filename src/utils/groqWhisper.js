@@ -30,6 +30,130 @@ export function getSupportedAudioMimeType() {
   return { mimeType: '', extension: 'webm' };
 }
 
+export async function analyzeAudioPauses(
+  audioBlob,
+  { pauseThresholdSec = 0.4, longPauseThresholdSec = 1.0 } = {}
+) {
+  if (typeof window === 'undefined' || !audioBlob || audioBlob.size === 0) {
+    return null;
+  }
+
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) {
+    return null;
+  }
+
+  const audioCtx = new AudioCtx();
+  try {
+    const arrayBuffer = await audioBlob.arrayBuffer();
+    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+    const { sampleRate, numberOfChannels, length, duration } = audioBuffer;
+
+    if (!length || !sampleRate || !duration) {
+      return null;
+    }
+
+    let mono;
+    if (numberOfChannels === 1) {
+      mono = audioBuffer.getChannelData(0);
+    } else {
+      mono = new Float32Array(length);
+      for (let ch = 0; ch < numberOfChannels; ch += 1) {
+        const channelData = audioBuffer.getChannelData(ch);
+        for (let i = 0; i < length; i += 1) {
+          mono[i] += channelData[i] / numberOfChannels;
+        }
+      }
+    }
+
+    const frameSamples = Math.max(1, Math.round(sampleRate * 0.02));
+    const frameDurSec = frameSamples / sampleRate;
+    const rmsValues = [];
+
+    for (let start = 0; start < length; start += frameSamples) {
+      const end = Math.min(length, start + frameSamples);
+      const count = end - start;
+      let sumSq = 0;
+      for (let i = start; i < end; i += 1) {
+        const s = mono[i];
+        sumSq += s * s;
+      }
+      rmsValues.push(Math.sqrt(sumSq / count));
+    }
+
+    if (rmsValues.length === 0) {
+      return null;
+    }
+
+    const sorted = [...rmsValues].sort((a, b) => a - b);
+    const noiseFloor = sorted[Math.floor(sorted.length * 0.10)] || 0;
+    const speechPeak = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] || 0;
+
+    if (speechPeak < 0.002) {
+      return {
+        durationSec: duration,
+        pauseSec: Number(duration.toFixed(2)),
+        longestPauseSec: Number(duration.toFixed(2)),
+        longPauseCount: duration >= longPauseThresholdSec ? 1 : 0
+      };
+    }
+
+    const noiseDb = 20 * Math.log10(Math.max(noiseFloor, 1e-6));
+    const peakDb = 20 * Math.log10(Math.max(speechPeak, 1e-6));
+    const thresholdDb = Math.min(peakDb - 12, Math.max(noiseDb + 6, peakDb - 20));
+    const threshold = Math.pow(10, thresholdDb / 20);
+
+    const isSpeech = rmsValues.map(r => r >= threshold);
+
+    // Flip isolated <80ms (fewer than 4 frames) speech bursts to silence so mic clicks don't split pauses
+    let runStart = -1;
+    for (let i = 0; i <= isSpeech.length; i += 1) {
+      if (i < isSpeech.length && isSpeech[i]) {
+        if (runStart === -1) runStart = i;
+      } else if (runStart !== -1) {
+        if (i - runStart < 4) {
+          for (let j = runStart; j < i; j += 1) {
+            isSpeech[j] = false;
+          }
+        }
+        runStart = -1;
+      }
+    }
+
+    let totalPauseSec = 0;
+    let longestPauseSec = 0;
+    let longPauseCount = 0;
+    let silenceStart = -1;
+
+    for (let i = 0; i <= isSpeech.length; i += 1) {
+      if (i < isSpeech.length && !isSpeech[i]) {
+        if (silenceStart === -1) silenceStart = i;
+      } else if (silenceStart !== -1) {
+        const runSec = (i - silenceStart) * frameDurSec;
+        if (runSec >= pauseThresholdSec) {
+          totalPauseSec += runSec;
+          if (runSec > longestPauseSec) longestPauseSec = runSec;
+        }
+        if (runSec >= longPauseThresholdSec) {
+          longPauseCount += 1;
+        }
+        silenceStart = -1;
+      }
+    }
+
+    return {
+      durationSec: duration,
+      pauseSec: Number(totalPauseSec.toFixed(2)),
+      longestPauseSec: Number(longestPauseSec.toFixed(2)),
+      longPauseCount
+    };
+  } catch {
+    return null;
+  } finally {
+    audioCtx.close().catch(() => {});
+  }
+}
+
 export async function transcribeWithGroqWhisper({
   audioBlob,
   apiKey,
@@ -63,13 +187,16 @@ export async function transcribeWithGroqWhisper({
     formData.append('prompt', prompt);
   }
 
-  const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${trimmedKey}`
-    },
-    body: formData
-  });
+  const [res, audioAnalysis] = await Promise.all([
+    fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${trimmedKey}`
+      },
+      body: formData
+    }),
+    analyzeAudioPauses(audioBlob)
+  ]);
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -77,11 +204,16 @@ export async function transcribeWithGroqWhisper({
     throw new Error(errMessage);
   }
 
+  const duration = typeof data.duration === 'number'
+    ? data.duration
+    : (audioAnalysis?.durationSec > 0 ? audioAnalysis.durationSec : null);
+
   return {
     text: (data.text || '').trim(),
-    duration: typeof data.duration === 'number' ? data.duration : null,
+    duration,
     segments: Array.isArray(data.segments) ? data.segments : [],
-    words: Array.isArray(data.words) ? data.words : []
+    words: Array.isArray(data.words) ? data.words : [],
+    audioAnalysis
   };
 }
 
@@ -189,6 +321,15 @@ export function computeSpeechStats({ text = '', recordings = [] }) {
         }
       }
     });
+
+    if (rec.audioAnalysis && typeof rec.audioAnalysis.pauseSec === 'number') {
+      totalPauseSec += Math.min(rec.durationSec, Math.max(0, rec.audioAnalysis.pauseSec));
+      if (rec.audioAnalysis.longestPauseSec > longestPauseSec) {
+        longestPauseSec = rec.audioAnalysis.longestPauseSec;
+      }
+      longPauseCount += rec.audioAnalysis.longPauseCount || 0;
+      return;
+    }
 
     const rawItems = Array.isArray(rec.words) && rec.words.length > 0 ? rec.words : segs;
     const intervals = rawItems
