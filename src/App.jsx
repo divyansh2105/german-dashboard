@@ -77,25 +77,42 @@ function App() {
   // Ref to track component mount state and prevent stale local uploads on mount
   const isMountedRef = useRef(false);
 
-  // Fixed single-user Login credentials
+  // Server-backed Login credentials
   const [isLoggedIn, setIsLoggedIn] = useState(() => {
     return localStorage.getItem('b1_logged_in') === 'true' || localStorage.getItem('b1_anonymous_mode') === 'true';
   });
   const [loginUsername, setLoginUsername] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState('');
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    const correctUser = 'admin';
-    const correctPass = 'deutschb1';
+    if (isLoggingIn) return;
+    setIsLoggingIn(true);
+    setLoginError('');
 
-    if (loginUsername.trim().toLowerCase() === correctUser && loginPassword === correctPass) {
-      setIsLoggedIn(true);
-      localStorage.setItem('b1_logged_in', 'true');
-      setLoginError('');
-    } else {
-      setLoginError('Invalid username or password.');
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: loginUsername.trim(),
+          password: loginPassword
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        setIsLoggedIn(true);
+        localStorage.setItem('b1_logged_in', 'true');
+        setLoginError('');
+      } else {
+        setLoginError(data.error || 'Invalid username or password.');
+      }
+    } catch (err) {
+      setLoginError('Unable to reach authentication server. Please try again.');
+    } finally {
+      setIsLoggingIn(false);
     }
   };
   const [fontScale, setFontScale] = useState(() => {
@@ -1739,6 +1756,7 @@ function App() {
 
             <button
               type="submit"
+              disabled={isLoggingIn}
               className="nav-button active"
               style={{
                 padding: '12px',
@@ -1747,10 +1765,11 @@ function App() {
                 fontSize: '14px',
                 marginTop: '8px',
                 background: 'linear-gradient(135deg, var(--color-conn), var(--color-verb))',
-                cursor: 'pointer'
+                cursor: isLoggingIn ? 'not-allowed' : 'pointer',
+                opacity: isLoggingIn ? 0.7 : 1
               }}
             >
-              Login ➔
+              {isLoggingIn ? 'Logging in...' : 'Login ➔'}
             </button>
           </form>
 

@@ -8,23 +8,23 @@ const deletedWordsFile = path.resolve(projectRoot, 'deleted_words_backup.json');
 const myListFile = path.resolve(projectRoot, 'my_list_backup.json');
 
 const codeArg = process.argv[2];
+const baseUrl = (process.env.PAGES_URL || process.env.VERCEL_URL || '').replace(/\/+$/, '');
 
-if (!codeArg || codeArg.trim().length < 3) {
+if (!codeArg || codeArg.trim().length < 3 || !baseUrl) {
   console.log(`
 Usage:
-  npm run pull-backup <your-sync-code>
+  PAGES_URL=https://your-deployment.pages.dev npm run pull-backup <your-sync-code>
 
 Example:
-  npm run pull-backup mycode123
+  PAGES_URL=https://your-deployment.pages.dev npm run pull-backup mycode123
 
-This fetches your latest cloud data from https://german-dashboard-five.vercel.app
+This fetches your latest cloud data from your deployment
 and updates both deleted_words_backup.json and my_list_backup.json locally.
 `);
   process.exit(1);
 }
 
 const cleanCode = codeArg.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-const baseUrl = process.env.PAGES_URL || process.env.VERCEL_URL || 'https://german-dashboard.pages.dev';
 
 async function syncBackup() {
   console.log(`Connecting to cloud database with sync code: "${cleanCode}"...`);

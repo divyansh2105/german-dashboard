@@ -1,8 +1,56 @@
+const ALLOWED_TYPES = new Set([
+  'mylist',
+  'ankii_deleted',
+  'verb_tenses_deleted',
+  'ankii_review_pos',
+  'mylist_review_pos'
+]);
+const MAX_LIST_ITEMS = 10000;
+const MAX_BODY_BYTES = 512000;
+
+function isOriginAllowed(origin, env) {
+  if (!origin) return true;
+  const extra = (env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (extra.includes(origin)) return true;
+
+  try {
+    const { protocol, hostname } = new URL(origin);
+    if (
+      protocol === 'https:' &&
+      (hostname === 'german-dashboard.pages.dev' ||
+        hostname.endsWith('.german-dashboard.pages.dev') ||
+        hostname === 'german-dashboard-five.vercel.app')
+    ) {
+      return true;
+    }
+    if (
+      (protocol === 'http:' || protocol === 'https:') &&
+      (hostname === 'localhost' || hostname === '127.0.0.1')
+    ) {
+      return true;
+    }
+  } catch (e) {
+    return false;
+  }
+  return false;
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
+  const origin = request.headers.get('Origin') || '';
+
+  if (origin && !isOriginAllowed(origin, env)) {
+    return new Response(JSON.stringify({ error: 'Origin not allowed.' }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
 
   const corsHeaders = {
-    'Access-Control-Allow-Origin': '*',
+    ...(origin ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}),
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
@@ -48,7 +96,46 @@ export async function onRequest(context) {
   }
 
   const cleanCode = code.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (cleanCode.length < 3) {
+    return new Response(
+      JSON.stringify({ error: 'Sync code must be at least 3 alphanumeric characters.' }),
+      {
+        status: 400,
+        headers: { 'Content-Type': 'application/json', ...corsHeaders },
+      }
+    );
+  }
+
+  const allowedCodesRaw = (env.ALLOWED_SYNC_CODES || '').trim();
+  if (allowedCodesRaw) {
+    const allowedCodes = new Set(
+      allowedCodesRaw
+        .split(',')
+        .map(c => c.trim().toLowerCase().replace(/[^a-z0-9]/g, ''))
+        .filter(Boolean)
+    );
+    if (!allowedCodes.has(cleanCode)) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized sync code.' }),
+        {
+          status: 403,
+          headers: { 'Content-Type': 'application/json', ...corsHeaders },
+        }
+      );
+    }
+  }
+
   const syncType = (type || 'mylist').toLowerCase().replace(/[^a-z0-9_]/g, '');
+  if (!ALLOWED_TYPES.has(syncType)) {
+    return new Response(
+      JSON.stringify({ error: 'Invalid sync type.' }),
+      {
+        status: 400,
+        headers: { 'Content-Type': 'application/json', ...corsHeaders },
+      }
+    );
+  }
+
   const key = `${syncType}:${cleanCode}`;
 
   try {
@@ -117,6 +204,27 @@ export async function onRequest(context) {
           }
         );
       }
+
+      if (list.length > MAX_LIST_ITEMS) {
+        return new Response(
+          JSON.stringify({ error: `Payload exceeds maximum item limit (${MAX_LIST_ITEMS}).` }),
+          {
+            status: 413,
+            headers: { 'Content-Type': 'application/json', ...corsHeaders },
+          }
+        );
+      }
+
+      const serialized = JSON.stringify(list);
+      if (serialized.length > MAX_BODY_BYTES) {
+        return new Response(
+          JSON.stringify({ error: 'Payload exceeds maximum byte size.' }),
+          {
+            status: 413,
+            headers: { 'Content-Type': 'application/json', ...corsHeaders },
+          }
+        );
+      }
       
       const res = await fetch(`${redisUrl}/set/${key}`, {
         method: 'POST',
@@ -124,7 +232,7 @@ export async function onRequest(context) {
           Authorization: `Bearer ${redisToken}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify(JSON.stringify(list)) // Stringify the list array to store in Redis
+        body: JSON.stringify(serialized) // Stringify the list array to store in Redis
       });
       if (!res.ok) throw new Error(await res.text());
 
