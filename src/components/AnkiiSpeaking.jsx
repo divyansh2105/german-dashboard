@@ -423,9 +423,9 @@ export default function AnkiiSpeaking({
       pool = items.map(item => ({ ...item, category: selectedCategory }));
     }
 
-    if (priorityFilters.includes(4) && selectedCategory === 'all') {
+    if ((priorityFilters.includes(4) || priorityFilters.includes(5)) && selectedCategory === 'all') {
       WORD_CHUNKS_DATA.forEach(item => {
-        pool.push({ ...item, category: 'chunks', priority: 4 });
+        pool.push({ ...item, category: 'chunks', priority: item.priority || 4 });
       });
     }
 
@@ -459,10 +459,10 @@ export default function AnkiiSpeaking({
     WORD_CHUNKS_DATA.forEach(item => {
       if (item && item.word) {
         const key = item.word.toLowerCase().trim();
-        map.set(key, { ...item, category: 'chunks', priority: 4 });
+        map.set(key, { ...item, category: 'chunks', priority: item.priority || 4 });
         const cleanKey = item.word.split(',')[0].trim().toLowerCase();
         if (!map.has(cleanKey)) {
-          map.set(cleanKey, { ...item, category: 'chunks', priority: 4 });
+          map.set(cleanKey, { ...item, category: 'chunks', priority: item.priority || 4 });
         }
       }
     });
@@ -516,9 +516,10 @@ export default function AnkiiSpeaking({
     const high = pool.filter(item => (item.priority || 1) === 1).length;
     const med = pool.filter(item => item.priority === 2).length;
     const low = pool.filter(item => item.priority === 3).length;
-    const chunks = WORD_CHUNKS_DATA.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
+    const chunksHigh = WORD_CHUNKS_DATA.filter(item => item.priority === 4 && !deletedWordsSet.has(item.word.toLowerCase())).length;
+    const chunksLow = WORD_CHUNKS_DATA.filter(item => item.priority === 5 && !deletedWordsSet.has(item.word.toLowerCase())).length;
 
-    return { high, med, low, chunks, total: pool.length + chunks };
+    return { high, med, low, chunksHigh, chunksLow, total: pool.length + chunksHigh + chunksLow };
   }, [vocabData, selectedCategory, deletedWordsSet]);
 
   // Category counts breakdown respecting active priorityFilters and excluding deleted words
@@ -536,8 +537,10 @@ export default function AnkiiSpeaking({
       counts.all += valid.length;
     });
     if (priorityFilters.includes(4)) {
-      const activeChunks = WORD_CHUNKS_DATA.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
-      counts.all += activeChunks;
+      counts.all += WORD_CHUNKS_DATA.filter(item => item.priority === 4 && !deletedWordsSet.has(item.word.toLowerCase())).length;
+    }
+    if (priorityFilters.includes(5)) {
+      counts.all += WORD_CHUNKS_DATA.filter(item => item.priority === 5 && !deletedWordsSet.has(item.word.toLowerCase())).length;
     }
     return counts;
   }, [vocabData, priorityFilters, deletedWordsSet]);
@@ -545,17 +548,23 @@ export default function AnkiiSpeaking({
   // Stats breakdown for Deleted Words (by word type/category, priority, and Category x Priority matrix)
   const deletedWordsStats = useMemo(() => {
     const byCategory = { nouns: 0, verbs: 0, reflexive: 0, adjectives: 0, connectors: 0, chunks: 0, other: 0 };
-    const byPriority = { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 };
+    const byPriority = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 };
     const vocabTotalsByCategory = { nouns: 0, verbs: 0, reflexive: 0, adjectives: 0, connectors: 0, chunks: WORD_CHUNKS_DATA.length };
-    const vocabTotalsByPriority = { 1: 0, 2: 0, 3: 0, 4: WORD_CHUNKS_DATA.length };
+    const vocabTotalsByPriority = {
+      1: 0,
+      2: 0,
+      3: 0,
+      4: WORD_CHUNKS_DATA.filter(c => c.priority === 4).length,
+      5: WORD_CHUNKS_DATA.filter(c => c.priority === 5).length
+    };
     const matrix = {
-      nouns: { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 },
-      verbs: { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 },
-      reflexive: { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 },
-      adjectives: { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 },
-      connectors: { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 },
-      chunks: { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 },
-      other: { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 }
+      nouns: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 },
+      verbs: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 },
+      reflexive: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 },
+      adjectives: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 },
+      connectors: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 },
+      chunks: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 },
+      other: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 }
     };
     let totalVocab = WORD_CHUNKS_DATA.length;
 
@@ -604,7 +613,7 @@ export default function AnkiiSpeaking({
   // Toggle priority filter
   const togglePriority = (priorityNumber) => {
     const isAdding = !priorityFilters.includes(priorityNumber);
-    if (isAdding && priorityNumber === 4 && selectedCategory !== 'all') {
+    if (isAdding && (priorityNumber === 4 || priorityNumber === 5) && selectedCategory !== 'all') {
       setSelectedCategory('all');
     }
     setPriorityFilters(prev => {
@@ -3260,11 +3269,11 @@ export default function AnkiiSpeaking({
                 </div>
               </button>
 
-              {/* Word Chunks */}
+              {/* Chunks (High) */}
               <button
                 type="button"
                 onClick={() => togglePriority(4)}
-                className={`ankii-priority-btn ${priorityFilters.includes(4) ? 'active chunks' : ''}`}
+                className={`ankii-priority-btn ${priorityFilters.includes(4) ? 'active chunks-high' : ''}`}
                 style={{
                   display: 'flex',
                   flexDirection: 'column',
@@ -3278,10 +3287,35 @@ export default function AnkiiSpeaking({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: '700', color: priorityFilters.includes(4) ? '#c084fc' : 'var(--text-secondary)' }}>
-                  <span>🧩</span> Word Chunks
+                  <span>🧩</span> Chunks (High)
                 </div>
                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                  {priorityCounts.chunks} cards
+                  {priorityCounts.chunksHigh} cards
+                </div>
+              </button>
+
+              {/* Chunks (Low) */}
+              <button
+                type="button"
+                onClick={() => togglePriority(5)}
+                className={`ankii-priority-btn ${priorityFilters.includes(5) ? 'active chunks-low' : ''}`}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  padding: '14px 10px',
+                  borderRadius: '14px',
+                  border: priorityFilters.includes(5) ? '2px solid rgba(99, 102, 241, 0.6)' : '1px solid var(--border-color)',
+                  background: priorityFilters.includes(5) ? 'rgba(99, 102, 241, 0.12)' : 'rgba(255,255,255,0.02)',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: '700', color: priorityFilters.includes(5) ? '#818cf8' : 'var(--text-secondary)' }}>
+                  <span>🧩</span> Chunks (Low)
+                </div>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                  {priorityCounts.chunksLow} cards
                 </div>
               </button>
             </div>
@@ -4420,15 +4454,18 @@ export default function AnkiiSpeaking({
               borderRadius: '12px',
               background: currentCard.priority === 1 ? 'rgba(34, 197, 94, 0.15)' :
                 currentCard.priority === 2 ? 'rgba(234, 179, 8, 0.15)' :
-                  currentCard.priority === 4 ? 'rgba(168, 85, 247, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                  currentCard.priority === 4 ? 'rgba(168, 85, 247, 0.15)' :
+                    currentCard.priority === 5 ? 'rgba(99, 102, 241, 0.15)' : 'rgba(239, 68, 68, 0.15)',
               color: currentCard.priority === 1 ? '#22c55e' :
                 currentCard.priority === 2 ? '#eab308' :
-                  currentCard.priority === 4 ? '#c084fc' : '#ef4444',
+                  currentCard.priority === 4 ? '#c084fc' :
+                    currentCard.priority === 5 ? '#818cf8' : '#ef4444',
               border: `1px solid ${currentCard.priority === 1 ? 'rgba(34, 197, 94, 0.25)' :
                 currentCard.priority === 2 ? 'rgba(234, 179, 8, 0.25)' :
-                  currentCard.priority === 4 ? 'rgba(168, 85, 247, 0.25)' : 'rgba(239, 68, 68, 0.25)'}`
+                  currentCard.priority === 4 ? 'rgba(168, 85, 247, 0.25)' :
+                    currentCard.priority === 5 ? 'rgba(99, 102, 241, 0.25)' : 'rgba(239, 68, 68, 0.25)'}`
             }}>
-              {currentCard.priority === 4 ? '🧩 Chunk' : `⚡ P${currentCard.priority}`}
+              {currentCard.priority === 4 ? '🧩 Chunk · High' : currentCard.priority === 5 ? '🧩 Chunk · Low' : `⚡ P${currentCard.priority}`}
             </span>
           )}
         </div>

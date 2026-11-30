@@ -243,22 +243,29 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
         )}
 
         {/* Priority Filter Dropdown */}
-        {activeCategory !== 'chunks' && (
-          <div style={{display: 'flex', alignItems: 'center', gap: '10px'}}>
-            <span style={{fontSize: '14px', color: 'var(--text-secondary)', fontWeight: '600'}}>Priority:</span>
-            <select
-              value={selectedPriorityFilter}
-              onChange={(e) => setSelectedPriorityFilter(e.target.value)}
-              className="search-input"
-              style={{padding: '8px 12px', minWidth: '130px', fontSize: '14px', cursor: 'pointer', height: '42px', color: '#fff', background: '#0c0d14'}}
-            >
-              <option value="all">All Priorities</option>
-              <option value="1">🟢 High Priority</option>
-              <option value="2">🟡 Medium Priority</option>
-              <option value="3">🔴 Low Priority</option>
-            </select>
-          </div>
-        )}
+        <div style={{display: 'flex', alignItems: 'center', gap: '10px'}}>
+          <span style={{fontSize: '14px', color: 'var(--text-secondary)', fontWeight: '600'}}>Priority:</span>
+          <select
+            value={selectedPriorityFilter}
+            onChange={(e) => setSelectedPriorityFilter(e.target.value)}
+            className="search-input"
+            style={{padding: '8px 12px', minWidth: '130px', fontSize: '14px', cursor: 'pointer', height: '42px', color: '#fff', background: '#0c0d14'}}
+          >
+            <option value="all">All Priorities</option>
+            {activeCategory === 'chunks' ? (
+              <>
+                <option value="4">🟣 High Priority</option>
+                <option value="5">🔵 Low Priority</option>
+              </>
+            ) : (
+              <>
+                <option value="1">🟢 High Priority</option>
+                <option value="2">🟡 Medium Priority</option>
+                <option value="3">🔴 Low Priority</option>
+              </>
+            )}
+          </select>
+        </div>
 
         <div className="search-input-wrapper">
           <span className="search-icon">🔍</span>
@@ -394,13 +401,13 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
                         fontWeight: '700', 
                         padding: '3px 8px', 
                         borderRadius: '10px', 
-                        background: item.priority === 1 ? 'rgba(34, 197, 94, 0.15)' : (item.priority === 2 ? 'rgba(234, 179, 8, 0.15)' : (item.priority === 4 ? 'rgba(168, 85, 247, 0.15)' : 'rgba(239, 68, 68, 0.15)')), 
-                        color: item.priority === 1 ? '#22c55e' : (item.priority === 2 ? '#eab308' : (item.priority === 4 ? '#c084fc' : '#ef4444')),
-                        border: `1px solid ${item.priority === 1 ? 'rgba(34, 197, 94, 0.25)' : (item.priority === 2 ? 'rgba(234, 179, 8, 0.25)' : (item.priority === 4 ? 'rgba(168, 85, 247, 0.25)' : 'rgba(239, 68, 68, 0.25)'))}`,
+                        background: item.priority === 1 ? 'rgba(34, 197, 94, 0.15)' : (item.priority === 2 ? 'rgba(234, 179, 8, 0.15)' : (item.priority === 4 ? 'rgba(168, 85, 247, 0.15)' : (item.priority === 5 ? 'rgba(99, 102, 241, 0.15)' : 'rgba(239, 68, 68, 0.15)'))), 
+                        color: item.priority === 1 ? '#22c55e' : (item.priority === 2 ? '#eab308' : (item.priority === 4 ? '#c084fc' : (item.priority === 5 ? '#818cf8' : '#ef4444'))),
+                        border: `1px solid ${item.priority === 1 ? 'rgba(34, 197, 94, 0.25)' : (item.priority === 2 ? 'rgba(234, 179, 8, 0.25)' : (item.priority === 4 ? 'rgba(168, 85, 247, 0.25)' : (item.priority === 5 ? 'rgba(99, 102, 241, 0.25)' : 'rgba(239, 68, 68, 0.25)')))}`,
                         textTransform: 'uppercase'
                       }}
                     >
-                      {item.priority === 4 ? '🧩 Chunk' : `⚡ ${item.priority === 1 ? 'High' : (item.priority === 2 ? 'Med' : 'Low')}`}
+                      {item.priority === 4 ? '🧩 Chunk · High' : (item.priority === 5 ? '🧩 Chunk · Low' : `⚡ ${item.priority === 1 ? 'High' : (item.priority === 2 ? 'Med' : 'Low')}`)}
                     </span>
                   )}
                 </div>
