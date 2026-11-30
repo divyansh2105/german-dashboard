@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { exportBackupFile, chooseBackupDirectory } from '../utils/backupStorage';
 import { wakeLockManager } from '../utils/wakeLockManager';
+import { WORD_CHUNKS_DATA } from '../data/wordChunksData';
 
 // Helpers for clean TTS text extraction
 export function getAudioGermanWord(word) {
@@ -422,6 +423,12 @@ export default function AnkiiSpeaking({
       pool = items.map(item => ({ ...item, category: selectedCategory }));
     }
 
+    if (priorityFilters.includes(4) && selectedCategory === 'all') {
+      WORD_CHUNKS_DATA.forEach(item => {
+        pool.push({ ...item, category: 'chunks', priority: 4 });
+      });
+    }
+
     // Filter by selected priorities AND exclude deleted words
     return pool.filter(item => {
       const p = item.priority || 1;
@@ -434,19 +441,30 @@ export default function AnkiiSpeaking({
   // Lookup map for fast retrieval of full word cards (meaning, category, examples) from vocabData
   const allVocabMap = useMemo(() => {
     const map = new Map();
-    if (!vocabData) return map;
-    Object.keys(vocabData).forEach(cat => {
-      const items = vocabData[cat] || [];
-      items.forEach(item => {
-        if (item && item.word) {
-          const key = item.word.toLowerCase().trim();
-          map.set(key, { ...item, category: cat });
-          const cleanKey = item.word.split(',')[0].trim().toLowerCase();
-          if (!map.has(cleanKey)) {
-            map.set(cleanKey, { ...item, category: cat });
+    if (vocabData) {
+      Object.keys(vocabData).forEach(cat => {
+        const items = vocabData[cat] || [];
+        items.forEach(item => {
+          if (item && item.word) {
+            const key = item.word.toLowerCase().trim();
+            map.set(key, { ...item, category: cat });
+            const cleanKey = item.word.split(',')[0].trim().toLowerCase();
+            if (!map.has(cleanKey)) {
+              map.set(cleanKey, { ...item, category: cat });
+            }
           }
-        }
+        });
       });
+    }
+    WORD_CHUNKS_DATA.forEach(item => {
+      if (item && item.word) {
+        const key = item.word.toLowerCase().trim();
+        map.set(key, { ...item, category: 'chunks', priority: 4 });
+        const cleanKey = item.word.split(',')[0].trim().toLowerCase();
+        if (!map.has(cleanKey)) {
+          map.set(cleanKey, { ...item, category: 'chunks', priority: 4 });
+        }
+      }
     });
     return map;
   }, [vocabData]);
@@ -498,8 +516,9 @@ export default function AnkiiSpeaking({
     const high = pool.filter(item => (item.priority || 1) === 1).length;
     const med = pool.filter(item => item.priority === 2).length;
     const low = pool.filter(item => item.priority === 3).length;
+    const chunks = WORD_CHUNKS_DATA.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
 
-    return { high, med, low, total: pool.length };
+    return { high, med, low, chunks, total: pool.length + chunks };
   }, [vocabData, selectedCategory, deletedWordsSet]);
 
   // Category counts breakdown respecting active priorityFilters and excluding deleted words
@@ -516,24 +535,29 @@ export default function AnkiiSpeaking({
       }
       counts.all += valid.length;
     });
+    if (priorityFilters.includes(4)) {
+      const activeChunks = WORD_CHUNKS_DATA.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
+      counts.all += activeChunks;
+    }
     return counts;
   }, [vocabData, priorityFilters, deletedWordsSet]);
 
   // Stats breakdown for Deleted Words (by word type/category, priority, and Category x Priority matrix)
   const deletedWordsStats = useMemo(() => {
-    const byCategory = { nouns: 0, verbs: 0, reflexive: 0, adjectives: 0, connectors: 0, other: 0 };
-    const byPriority = { 1: 0, 2: 0, 3: 0, 0: 0 };
-    const vocabTotalsByCategory = { nouns: 0, verbs: 0, reflexive: 0, adjectives: 0, connectors: 0 };
-    const vocabTotalsByPriority = { 1: 0, 2: 0, 3: 0 };
+    const byCategory = { nouns: 0, verbs: 0, reflexive: 0, adjectives: 0, connectors: 0, chunks: 0, other: 0 };
+    const byPriority = { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 };
+    const vocabTotalsByCategory = { nouns: 0, verbs: 0, reflexive: 0, adjectives: 0, connectors: 0, chunks: WORD_CHUNKS_DATA.length };
+    const vocabTotalsByPriority = { 1: 0, 2: 0, 3: 0, 4: WORD_CHUNKS_DATA.length };
     const matrix = {
-      nouns: { 1: 0, 2: 0, 3: 0, 0: 0 },
-      verbs: { 1: 0, 2: 0, 3: 0, 0: 0 },
-      reflexive: { 1: 0, 2: 0, 3: 0, 0: 0 },
-      adjectives: { 1: 0, 2: 0, 3: 0, 0: 0 },
-      connectors: { 1: 0, 2: 0, 3: 0, 0: 0 },
-      other: { 1: 0, 2: 0, 3: 0, 0: 0 }
+      nouns: { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 },
+      verbs: { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 },
+      reflexive: { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 },
+      adjectives: { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 },
+      connectors: { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 },
+      chunks: { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 },
+      other: { 1: 0, 2: 0, 3: 0, 4: 0, 0: 0 }
     };
-    let totalVocab = 0;
+    let totalVocab = WORD_CHUNKS_DATA.length;
 
     if (vocabData) {
       Object.keys(vocabData).forEach(cat => {
@@ -579,6 +603,10 @@ export default function AnkiiSpeaking({
 
   // Toggle priority filter
   const togglePriority = (priorityNumber) => {
+    const isAdding = !priorityFilters.includes(priorityNumber);
+    if (isAdding && priorityNumber === 4 && selectedCategory !== 'all') {
+      setSelectedCategory('all');
+    }
     setPriorityFilters(prev => {
       if (prev.includes(priorityNumber)) {
         if (prev.length === 1) return prev; // Keep at least one selected
@@ -3156,7 +3184,7 @@ export default function AnkiiSpeaking({
             <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '1px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
               1. Filter by Priority:
             </label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: '10px' }}>
               {/* High */}
               <button
                 type="button"
@@ -3229,6 +3257,31 @@ export default function AnkiiSpeaking({
                 </div>
                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
                   {priorityCounts.low} cards
+                </div>
+              </button>
+
+              {/* Word Chunks */}
+              <button
+                type="button"
+                onClick={() => togglePriority(4)}
+                className={`ankii-priority-btn ${priorityFilters.includes(4) ? 'active chunks' : ''}`}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  padding: '14px 10px',
+                  borderRadius: '14px',
+                  border: priorityFilters.includes(4) ? '2px solid rgba(168, 85, 247, 0.6)' : '1px solid var(--border-color)',
+                  background: priorityFilters.includes(4) ? 'rgba(168, 85, 247, 0.12)' : 'rgba(255,255,255,0.02)',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: '700', color: priorityFilters.includes(4) ? '#c084fc' : 'var(--text-secondary)' }}>
+                  <span>🧩</span> Word Chunks
+                </div>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                  {priorityCounts.chunks} cards
                 </div>
               </button>
             </div>
@@ -3804,7 +3857,7 @@ export default function AnkiiSpeaking({
               ) : (
                 <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '18px', paddingRight: '4px' }}>
                   {/* Summary KPI Row */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: '10px' }}>
                     <div style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '10px', padding: '12px', textAlign: 'center' }}>
                       <div style={{ fontSize: '22px', fontWeight: '800', color: '#f87171' }}>{deletedWordsStats.totalDeleted}</div>
                       <div style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: '600', marginTop: '2px' }}>Total Deleted</div>
@@ -4366,13 +4419,16 @@ export default function AnkiiSpeaking({
               padding: '3px 8px',
               borderRadius: '12px',
               background: currentCard.priority === 1 ? 'rgba(34, 197, 94, 0.15)' :
-                currentCard.priority === 2 ? 'rgba(234, 179, 8, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                currentCard.priority === 2 ? 'rgba(234, 179, 8, 0.15)' :
+                  currentCard.priority === 4 ? 'rgba(168, 85, 247, 0.15)' : 'rgba(239, 68, 68, 0.15)',
               color: currentCard.priority === 1 ? '#22c55e' :
-                currentCard.priority === 2 ? '#eab308' : '#ef4444',
+                currentCard.priority === 2 ? '#eab308' :
+                  currentCard.priority === 4 ? '#c084fc' : '#ef4444',
               border: `1px solid ${currentCard.priority === 1 ? 'rgba(34, 197, 94, 0.25)' :
-                currentCard.priority === 2 ? 'rgba(234, 179, 8, 0.25)' : 'rgba(239, 68, 68, 0.25)'}`
+                currentCard.priority === 2 ? 'rgba(234, 179, 8, 0.25)' :
+                  currentCard.priority === 4 ? 'rgba(168, 85, 247, 0.25)' : 'rgba(239, 68, 68, 0.25)'}`
             }}>
-              ⚡ P{currentCard.priority}
+              {currentCard.priority === 4 ? '🧩 Chunk' : `⚡ P${currentCard.priority}`}
             </span>
           )}
         </div>
