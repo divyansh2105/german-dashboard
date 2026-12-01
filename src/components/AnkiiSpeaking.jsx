@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { exportBackupFile, chooseBackupDirectory } from '../utils/backupStorage';
 import { wakeLockManager } from '../utils/wakeLockManager';
 import { WORD_CHUNKS_DATA } from '../data/wordChunksData';
+import { TECH_TERMS_DATA } from '../data/techTermsData';
 
 // Helpers for clean TTS text extraction
 export function getAudioGermanWord(word) {
@@ -429,6 +430,12 @@ export default function AnkiiSpeaking({
       });
     }
 
+    if (priorityFilters.includes(6) && selectedCategory === 'all') {
+      TECH_TERMS_DATA.forEach(item => {
+        pool.push({ ...item, category: 'tech', priority: 6 });
+      });
+    }
+
     // Filter by selected priorities AND exclude deleted words
     return pool.filter(item => {
       const p = item.priority || 1;
@@ -463,6 +470,16 @@ export default function AnkiiSpeaking({
         const cleanKey = item.word.split(',')[0].trim().toLowerCase();
         if (!map.has(cleanKey)) {
           map.set(cleanKey, { ...item, category: 'chunks', priority: item.priority || 4 });
+        }
+      }
+    });
+    TECH_TERMS_DATA.forEach(item => {
+      if (item && item.word) {
+        const key = item.word.toLowerCase().trim();
+        map.set(key, { ...item, category: 'tech', priority: 6 });
+        const cleanKey = item.word.split(',')[0].trim().toLowerCase();
+        if (!map.has(cleanKey)) {
+          map.set(cleanKey, { ...item, category: 'tech', priority: 6 });
         }
       }
     });
@@ -518,8 +535,9 @@ export default function AnkiiSpeaking({
     const low = pool.filter(item => item.priority === 3).length;
     const chunksHigh = WORD_CHUNKS_DATA.filter(item => item.priority === 4 && !deletedWordsSet.has(item.word.toLowerCase())).length;
     const chunksLow = WORD_CHUNKS_DATA.filter(item => item.priority === 5 && !deletedWordsSet.has(item.word.toLowerCase())).length;
+    const techTerms = TECH_TERMS_DATA.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
 
-    return { high, med, low, chunksHigh, chunksLow, total: pool.length + chunksHigh + chunksLow };
+    return { high, med, low, chunksHigh, chunksLow, techTerms, total: pool.length + chunksHigh + chunksLow + techTerms };
   }, [vocabData, selectedCategory, deletedWordsSet]);
 
   // Category counts breakdown respecting active priorityFilters and excluding deleted words
@@ -542,31 +560,36 @@ export default function AnkiiSpeaking({
     if (priorityFilters.includes(5)) {
       counts.all += WORD_CHUNKS_DATA.filter(item => item.priority === 5 && !deletedWordsSet.has(item.word.toLowerCase())).length;
     }
+    if (priorityFilters.includes(6)) {
+      counts.all += TECH_TERMS_DATA.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
+    }
     return counts;
   }, [vocabData, priorityFilters, deletedWordsSet]);
 
   // Stats breakdown for Deleted Words (by word type/category, priority, and Category x Priority matrix)
   const deletedWordsStats = useMemo(() => {
-    const byCategory = { nouns: 0, verbs: 0, reflexive: 0, adjectives: 0, connectors: 0, chunks: 0, other: 0 };
-    const byPriority = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 };
-    const vocabTotalsByCategory = { nouns: 0, verbs: 0, reflexive: 0, adjectives: 0, connectors: 0, chunks: WORD_CHUNKS_DATA.length };
+    const byCategory = { nouns: 0, verbs: 0, reflexive: 0, adjectives: 0, connectors: 0, chunks: 0, tech: 0, other: 0 };
+    const byPriority = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 };
+    const vocabTotalsByCategory = { nouns: 0, verbs: 0, reflexive: 0, adjectives: 0, connectors: 0, chunks: WORD_CHUNKS_DATA.length, tech: TECH_TERMS_DATA.length };
     const vocabTotalsByPriority = {
       1: 0,
       2: 0,
       3: 0,
       4: WORD_CHUNKS_DATA.filter(c => c.priority === 4).length,
-      5: WORD_CHUNKS_DATA.filter(c => c.priority === 5).length
+      5: WORD_CHUNKS_DATA.filter(c => c.priority === 5).length,
+      6: TECH_TERMS_DATA.length
     };
     const matrix = {
-      nouns: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 },
-      verbs: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 },
-      reflexive: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 },
-      adjectives: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 },
-      connectors: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 },
-      chunks: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 },
-      other: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 0: 0 }
+      nouns: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 },
+      verbs: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 },
+      reflexive: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 },
+      adjectives: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 },
+      connectors: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 },
+      chunks: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 },
+      tech: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 },
+      other: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 }
     };
-    let totalVocab = WORD_CHUNKS_DATA.length;
+    let totalVocab = WORD_CHUNKS_DATA.length + TECH_TERMS_DATA.length;
 
     if (vocabData) {
       Object.keys(vocabData).forEach(cat => {
@@ -613,7 +636,7 @@ export default function AnkiiSpeaking({
   // Toggle priority filter
   const togglePriority = (priorityNumber) => {
     const isAdding = !priorityFilters.includes(priorityNumber);
-    if (isAdding && (priorityNumber === 4 || priorityNumber === 5) && selectedCategory !== 'all') {
+    if (isAdding && (priorityNumber === 4 || priorityNumber === 5 || priorityNumber === 6) && selectedCategory !== 'all') {
       setSelectedCategory('all');
     }
     setPriorityFilters(prev => {
@@ -3318,6 +3341,31 @@ export default function AnkiiSpeaking({
                   {priorityCounts.chunksLow} cards
                 </div>
               </button>
+
+              {/* Tech Terms */}
+              <button
+                type="button"
+                onClick={() => togglePriority(6)}
+                className={`ankii-priority-btn ${priorityFilters.includes(6) ? 'active tech-terms' : ''}`}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  padding: '14px 10px',
+                  borderRadius: '14px',
+                  border: priorityFilters.includes(6) ? '2px solid rgba(6, 182, 212, 0.6)' : '1px solid var(--border-color)',
+                  background: priorityFilters.includes(6) ? 'rgba(6, 182, 212, 0.12)' : 'rgba(255,255,255,0.02)',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: '700', color: priorityFilters.includes(6) ? '#22d3ee' : 'var(--text-secondary)' }}>
+                  <span>💻</span> Tech Terms
+                </div>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                  {priorityCounts.techTerms} cards
+                </div>
+              </button>
             </div>
           </div>
 
@@ -4455,17 +4503,20 @@ export default function AnkiiSpeaking({
               background: currentCard.priority === 1 ? 'rgba(34, 197, 94, 0.15)' :
                 currentCard.priority === 2 ? 'rgba(234, 179, 8, 0.15)' :
                   currentCard.priority === 4 ? 'rgba(168, 85, 247, 0.15)' :
-                    currentCard.priority === 5 ? 'rgba(99, 102, 241, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                    currentCard.priority === 5 ? 'rgba(99, 102, 241, 0.15)' :
+                      currentCard.priority === 6 ? 'rgba(6, 182, 212, 0.15)' : 'rgba(239, 68, 68, 0.15)',
               color: currentCard.priority === 1 ? '#22c55e' :
                 currentCard.priority === 2 ? '#eab308' :
                   currentCard.priority === 4 ? '#c084fc' :
-                    currentCard.priority === 5 ? '#818cf8' : '#ef4444',
+                    currentCard.priority === 5 ? '#818cf8' :
+                      currentCard.priority === 6 ? '#22d3ee' : '#ef4444',
               border: `1px solid ${currentCard.priority === 1 ? 'rgba(34, 197, 94, 0.25)' :
                 currentCard.priority === 2 ? 'rgba(234, 179, 8, 0.25)' :
                   currentCard.priority === 4 ? 'rgba(168, 85, 247, 0.25)' :
-                    currentCard.priority === 5 ? 'rgba(99, 102, 241, 0.25)' : 'rgba(239, 68, 68, 0.25)'}`
+                    currentCard.priority === 5 ? 'rgba(99, 102, 241, 0.25)' :
+                      currentCard.priority === 6 ? 'rgba(6, 182, 212, 0.25)' : 'rgba(239, 68, 68, 0.25)'}`
             }}>
-              {currentCard.priority === 4 ? '🧩 Chunk · High' : currentCard.priority === 5 ? '🧩 Chunk · Low' : `⚡ P${currentCard.priority}`}
+              {currentCard.priority === 4 ? '🧩 Chunk · High' : currentCard.priority === 5 ? '🧩 Chunk · Low' : currentCard.priority === 6 ? '💻 Tech' : `⚡ P${currentCard.priority}`}
             </span>
           )}
         </div>

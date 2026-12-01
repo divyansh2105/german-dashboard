@@ -1,8 +1,13 @@
 import React, { useState, useMemo } from 'react';
 import { WORD_CHUNKS_DATA } from '../data/wordChunksData';
+import { TECH_TERMS_DATA } from '../data/techTermsData';
 
 const CHUNK_CATEGORIES = Array.from(
   new Set(WORD_CHUNKS_DATA.map(c => c.primaryCategory).filter(Boolean))
+);
+
+const TECH_CATEGORIES = Array.from(
+  new Set(TECH_TERMS_DATA.map(c => c.primaryCategory).filter(Boolean))
 );
 
 const CLASS_CATEGORIES = [
@@ -61,6 +66,7 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
   // Get active word list
   const activeWords = useMemo(() => {
     if (activeCategory === 'chunks') return WORD_CHUNKS_DATA;
+    if (activeCategory === 'tech') return TECH_TERMS_DATA;
     return vocabData[activeCategory] || [];
   }, [vocabData, activeCategory]);
 
@@ -69,7 +75,7 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
     const letters = new Set();
     activeWords.forEach(item => {
       // Apply classification category filter check
-      if ((activeCategory === 'nouns' || activeCategory === 'verbs' || activeCategory === 'reflexive' || activeCategory === 'chunks') && selectedClassFilter !== 'all') {
+      if ((activeCategory === 'nouns' || activeCategory === 'verbs' || activeCategory === 'reflexive' || activeCategory === 'chunks' || activeCategory === 'tech') && selectedClassFilter !== 'all') {
         const target = normalizeCategory(selectedClassFilter);
         const matchesClass = normalizeCategory(item.primaryCategory) === target || normalizeCategory(item.secondaryCategory) === target;
         if (!matchesClass) return;
@@ -122,8 +128,8 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
   // Filtered words
   const filteredWords = useMemo(() => {
     return activeWords.filter(item => {
-      // 1. Classification Category Filter (for nouns, verbs, reflexive, and chunks)
-      if ((activeCategory === 'nouns' || activeCategory === 'verbs' || activeCategory === 'reflexive' || activeCategory === 'chunks') && selectedClassFilter !== 'all') {
+      // 1. Classification Category Filter (for nouns, verbs, reflexive, chunks, and tech)
+      if ((activeCategory === 'nouns' || activeCategory === 'verbs' || activeCategory === 'reflexive' || activeCategory === 'chunks' || activeCategory === 'tech') && selectedClassFilter !== 'all') {
         const target = normalizeCategory(selectedClassFilter);
         const matchesClass = normalizeCategory(item.primaryCategory) === target || normalizeCategory(item.secondaryCategory) === target;
         if (!matchesClass) return false;
@@ -143,7 +149,7 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
       }
 
       // 3. Alphabetical Letter Filter (ignored if classification filter is active)
-      if ((activeCategory === 'nouns' || activeCategory === 'verbs' || activeCategory === 'reflexive' || activeCategory === 'chunks') && selectedClassFilter !== 'all') {
+      if ((activeCategory === 'nouns' || activeCategory === 'verbs' || activeCategory === 'reflexive' || activeCategory === 'chunks' || activeCategory === 'tech') && selectedClassFilter !== 'all') {
         return true;
       }
       
@@ -222,10 +228,16 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
           >
             🧩 Word Chunks ({WORD_CHUNKS_DATA.length})
           </button>
+          <button 
+            className={`nav-button ${activeCategory === 'tech' ? 'active' : ''}`}
+            onClick={() => { setActiveCategory('tech'); setSearchQuery(''); }}
+          >
+            💻 Tech Terms ({TECH_TERMS_DATA.length})
+          </button>
         </div>
 
         {/* Classification Filter Dropdown */}
-        {(activeCategory === 'nouns' || activeCategory === 'verbs' || activeCategory === 'reflexive' || activeCategory === 'chunks') && (
+        {(activeCategory === 'nouns' || activeCategory === 'verbs' || activeCategory === 'reflexive' || activeCategory === 'chunks' || activeCategory === 'tech') && (
           <div style={{display: 'flex', alignItems: 'center', gap: '10px'}}>
             <span style={{fontSize: '14px', color: 'var(--text-secondary)', fontWeight: '600'}}>Category:</span>
             <select
@@ -235,7 +247,7 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
               style={{padding: '8px 12px', minWidth: '220px', fontSize: '14px', cursor: 'pointer', height: '42px'}}
             >
               <option value="all">All Categories</option>
-              {(activeCategory === 'chunks' ? CHUNK_CATEGORIES : CLASS_CATEGORIES).map(cat => (
+              {(activeCategory === 'chunks' ? CHUNK_CATEGORIES : (activeCategory === 'tech' ? TECH_CATEGORIES : CLASS_CATEGORIES)).map(cat => (
                 <option key={cat} value={cat}>{cat}</option>
               ))}
             </select>
@@ -243,29 +255,31 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
         )}
 
         {/* Priority Filter Dropdown */}
-        <div style={{display: 'flex', alignItems: 'center', gap: '10px'}}>
-          <span style={{fontSize: '14px', color: 'var(--text-secondary)', fontWeight: '600'}}>Priority:</span>
-          <select
-            value={selectedPriorityFilter}
-            onChange={(e) => setSelectedPriorityFilter(e.target.value)}
-            className="search-input"
-            style={{padding: '8px 12px', minWidth: '130px', fontSize: '14px', cursor: 'pointer', height: '42px', color: '#fff', background: '#0c0d14'}}
-          >
-            <option value="all">All Priorities</option>
-            {activeCategory === 'chunks' ? (
-              <>
-                <option value="4">🟣 High Priority</option>
-                <option value="5">🔵 Low Priority</option>
-              </>
-            ) : (
-              <>
-                <option value="1">🟢 High Priority</option>
-                <option value="2">🟡 Medium Priority</option>
-                <option value="3">🔴 Low Priority</option>
-              </>
-            )}
-          </select>
-        </div>
+        {activeCategory !== 'tech' && (
+          <div style={{display: 'flex', alignItems: 'center', gap: '10px'}}>
+            <span style={{fontSize: '14px', color: 'var(--text-secondary)', fontWeight: '600'}}>Priority:</span>
+            <select
+              value={selectedPriorityFilter}
+              onChange={(e) => setSelectedPriorityFilter(e.target.value)}
+              className="search-input"
+              style={{padding: '8px 12px', minWidth: '130px', fontSize: '14px', cursor: 'pointer', height: '42px', color: '#fff', background: '#0c0d14'}}
+            >
+              <option value="all">All Priorities</option>
+              {activeCategory === 'chunks' ? (
+                <>
+                  <option value="4">🟣 High Priority</option>
+                  <option value="5">🔵 Low Priority</option>
+                </>
+              ) : (
+                <>
+                  <option value="1">🟢 High Priority</option>
+                  <option value="2">🟡 Medium Priority</option>
+                  <option value="3">🔴 Low Priority</option>
+                </>
+              )}
+            </select>
+          </div>
+        )}
 
         <div className="search-input-wrapper">
           <span className="search-icon">🔍</span>
@@ -364,7 +378,7 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
 
                 {/* Primary/Secondary Class Badges & Priority Badge */}
                 <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: 'auto', paddingTop: '10px'}}>
-                  {(activeCategory === 'nouns' || activeCategory === 'verbs' || activeCategory === 'reflexive' || activeCategory === 'chunks') && item.primaryCategory && (
+                  {(activeCategory === 'nouns' || activeCategory === 'verbs' || activeCategory === 'reflexive' || activeCategory === 'chunks' || activeCategory === 'tech') && item.primaryCategory && (
                     <span 
                       style={{
                         fontSize: '10px', 
@@ -401,13 +415,13 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
                         fontWeight: '700', 
                         padding: '3px 8px', 
                         borderRadius: '10px', 
-                        background: item.priority === 1 ? 'rgba(34, 197, 94, 0.15)' : (item.priority === 2 ? 'rgba(234, 179, 8, 0.15)' : (item.priority === 4 ? 'rgba(168, 85, 247, 0.15)' : (item.priority === 5 ? 'rgba(99, 102, 241, 0.15)' : 'rgba(239, 68, 68, 0.15)'))), 
-                        color: item.priority === 1 ? '#22c55e' : (item.priority === 2 ? '#eab308' : (item.priority === 4 ? '#c084fc' : (item.priority === 5 ? '#818cf8' : '#ef4444'))),
-                        border: `1px solid ${item.priority === 1 ? 'rgba(34, 197, 94, 0.25)' : (item.priority === 2 ? 'rgba(234, 179, 8, 0.25)' : (item.priority === 4 ? 'rgba(168, 85, 247, 0.25)' : (item.priority === 5 ? 'rgba(99, 102, 241, 0.25)' : 'rgba(239, 68, 68, 0.25)')))}`,
+                        background: item.priority === 1 ? 'rgba(34, 197, 94, 0.15)' : (item.priority === 2 ? 'rgba(234, 179, 8, 0.15)' : (item.priority === 4 ? 'rgba(168, 85, 247, 0.15)' : (item.priority === 5 ? 'rgba(99, 102, 241, 0.15)' : (item.priority === 6 ? 'rgba(6, 182, 212, 0.15)' : 'rgba(239, 68, 68, 0.15)')))), 
+                        color: item.priority === 1 ? '#22c55e' : (item.priority === 2 ? '#eab308' : (item.priority === 4 ? '#c084fc' : (item.priority === 5 ? '#818cf8' : (item.priority === 6 ? '#22d3ee' : '#ef4444')))),
+                        border: `1px solid ${item.priority === 1 ? 'rgba(34, 197, 94, 0.25)' : (item.priority === 2 ? 'rgba(234, 179, 8, 0.25)' : (item.priority === 4 ? 'rgba(168, 85, 247, 0.25)' : (item.priority === 5 ? 'rgba(99, 102, 241, 0.25)' : (item.priority === 6 ? 'rgba(6, 182, 212, 0.25)' : 'rgba(239, 68, 68, 0.25)'))))}`,
                         textTransform: 'uppercase'
                       }}
                     >
-                      {item.priority === 4 ? '🧩 Chunk · High' : (item.priority === 5 ? '🧩 Chunk · Low' : `⚡ ${item.priority === 1 ? 'High' : (item.priority === 2 ? 'Med' : 'Low')}`)}
+                      {item.priority === 4 ? '🧩 Chunk · High' : (item.priority === 5 ? '🧩 Chunk · Low' : (item.priority === 6 ? '💻 Tech' : `⚡ ${item.priority === 1 ? 'High' : (item.priority === 2 ? 'Med' : 'Low')}`))}
                     </span>
                   )}
                 </div>
