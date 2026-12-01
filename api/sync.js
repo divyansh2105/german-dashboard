@@ -3,7 +3,8 @@ const ALLOWED_TYPES = new Set([
   'ankii_deleted',
   'verb_tenses_deleted',
   'ankii_review_pos',
-  'mylist_review_pos'
+  'mylist_review_pos',
+  'word_edits'
 ]);
 const MAX_LIST_ITEMS = 10000;
 const MAX_BODY_BYTES = 512000;

@@ -3,6 +3,7 @@ import { exportBackupFile, chooseBackupDirectory } from '../utils/backupStorage'
 import { wakeLockManager } from '../utils/wakeLockManager';
 import { WORD_CHUNKS_DATA } from '../data/wordChunksData';
 import { TECH_TERMS_DATA } from '../data/techTermsData';
+import { applyWordEditsToList } from '../utils/wordEdits';
 
 // Helpers for clean TTS text extraction
 export function getAudioGermanWord(word) {
@@ -64,8 +65,17 @@ export default function AnkiiSpeaking({
   onReview,
   isAnonymous,
   reviewPosition,
-  onUpdateReviewPosition
+  onUpdateReviewPosition,
+  wordEdits = {}
 }) {
+  const editedChunksData = useMemo(
+    () => applyWordEditsToList(WORD_CHUNKS_DATA, wordEdits),
+    [wordEdits]
+  );
+  const editedTechTermsData = useMemo(
+    () => applyWordEditsToList(TECH_TERMS_DATA, wordEdits),
+    [wordEdits]
+  );
   // Pre-session filter state
   const [priorityFilters, setPriorityFilters] = useState([1]); // Only High (1) by default
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -430,13 +440,13 @@ export default function AnkiiSpeaking({
     }
 
     if ((priorityFilters.includes(4) || priorityFilters.includes(5)) && selectedCategory === 'all') {
-      WORD_CHUNKS_DATA.forEach(item => {
+      editedChunksData.forEach(item => {
         pool.push({ ...item, category: 'chunks', priority: item.priority || 4 });
       });
     }
 
     if (priorityFilters.includes(6) && selectedCategory === 'all') {
-      TECH_TERMS_DATA.forEach(item => {
+      editedTechTermsData.forEach(item => {
         pool.push({ ...item, category: 'tech', priority: 6 });
       });
     }
@@ -448,7 +458,7 @@ export default function AnkiiSpeaking({
       const isDeleted = deletedWordsSet.has(item.word.toLowerCase());
       return isPriority && !isDeleted;
     });
-  }, [vocabData, selectedCategory, priorityFilters, deletedWordsSet]);
+  }, [vocabData, selectedCategory, priorityFilters, deletedWordsSet, editedChunksData, editedTechTermsData]);
 
   // Lookup map for fast retrieval of full word cards (meaning, category, examples) from vocabData
   const allVocabMap = useMemo(() => {
@@ -468,7 +478,7 @@ export default function AnkiiSpeaking({
         });
       });
     }
-    WORD_CHUNKS_DATA.forEach(item => {
+    editedChunksData.forEach(item => {
       if (item && item.word) {
         const key = item.word.toLowerCase().trim();
         map.set(key, { ...item, category: 'chunks', priority: item.priority || 4 });
@@ -478,7 +488,7 @@ export default function AnkiiSpeaking({
         }
       }
     });
-    TECH_TERMS_DATA.forEach(item => {
+    editedTechTermsData.forEach(item => {
       if (item && item.word) {
         const key = item.word.toLowerCase().trim();
         map.set(key, { ...item, category: 'tech', priority: 6 });
@@ -489,7 +499,7 @@ export default function AnkiiSpeaking({
       }
     });
     return map;
-  }, [vocabData]);
+  }, [vocabData, editedChunksData, editedTechTermsData]);
 
   const getCardForWord = useCallback((wordEntry) => {
     if (!wordEntry) return null;

@@ -15,6 +15,12 @@ import TranslationPractice from './components/TranslationPractice';
 import VerbTenses from './components/VerbTenses';
 import './index.css';
 import { tryAutoSyncToDirectory } from './utils/backupStorage';
+import {
+  loadWordEdits,
+  saveWordEdits,
+  getWordEditKey,
+  applyWordEditsToVocabData
+} from './utils/wordEdits';
 
 function App() {
   const isIOS = useMemo(() => {
@@ -29,7 +35,13 @@ function App() {
       (/Apple/i.test(navigator.vendor) && navigator.maxTouchPoints > 0);
   }, []);
 
-  const [vocabData, setVocabData] = useState({ nouns: [], verbs: [], adjectives: [], connectors: [], reflexive: [] });
+  const [rawVocabData, setRawVocabData] = useState({ nouns: [], verbs: [], adjectives: [], connectors: [], reflexive: [] });
+  const [wordEdits, setWordEdits] = useState(() => loadWordEdits());
+  const wordEditsRef = useRef(wordEdits);
+  useEffect(() => {
+    wordEditsRef.current = wordEdits;
+  }, [wordEdits]);
+  const vocabData = useMemo(() => applyWordEditsToVocabData(rawVocabData, wordEdits), [rawVocabData, wordEdits]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('explorer');
   const [reviews, setReviews] = useState([]);
@@ -700,6 +712,59 @@ function App() {
     }, 1500);
   }, [syncCode]);
 
+  const syncWordEditsWithCloud = async (codeVal, forceEdits) => {
+    const cleanCode = (codeVal || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!cleanCode || cleanCode.length < 3) return;
+    try {
+      const res = await fetch(`/api/sync?code=${cleanCode}&type=word_edits&t=${Date.now()}`, { cache: 'no-store' });
+      const cloudArr = res.ok ? await res.json() : [];
+      const localObj = forceEdits || wordEditsRef.current || {};
+      const mergedObj = { ...localObj };
+      let cloudNeedsUpdate = false;
+
+      if (Array.isArray(cloudArr)) {
+        cloudArr.forEach(entry => {
+          if (!entry || !entry.key) return;
+          const localEntry = mergedObj[entry.key];
+          if (!localEntry || (entry.updatedAt || 0) > (localEntry.updatedAt || 0)) {
+            mergedObj[entry.key] = {
+              word: entry.word,
+              meaning: entry.meaning,
+              updatedAt: entry.updatedAt || Date.now()
+            };
+          }
+        });
+        const cloudKeys = new Map(cloudArr.filter(e => e?.key).map(e => [e.key, e.updatedAt || 0]));
+        Object.entries(mergedObj).forEach(([k, v]) => {
+          if (!cloudKeys.has(k) || (v.updatedAt || 0) > (cloudKeys.get(k) || 0)) {
+            cloudNeedsUpdate = true;
+          }
+        });
+      } else if (Object.keys(mergedObj).length > 0) {
+        cloudNeedsUpdate = true;
+      }
+
+      setWordEdits(mergedObj);
+      saveWordEdits(mergedObj);
+
+      if (cloudNeedsUpdate || forceEdits) {
+        const payload = Object.entries(mergedObj).map(([key, val]) => ({
+          key,
+          word: val.word,
+          meaning: val.meaning,
+          updatedAt: val.updatedAt || Date.now()
+        }));
+        await fetch(`/api/sync?code=${cleanCode}&type=word_edits`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      }
+    } catch (err) {
+      console.warn('Cloud word edits sync error:', err);
+    }
+  };
+
   // Initial cloud sync on load
   useEffect(() => {
     if (syncCode) {
@@ -708,6 +773,7 @@ function App() {
       syncDeletedVerbsWithCloud(syncCode);
       syncReviewPositionWithCloud(syncCode);
       syncMyListReviewPositionWithCloud(syncCode);
+      syncWordEditsWithCloud(syncCode);
     }
 
     // Try loading local backup from project directory if deletedWords is empty on mount
@@ -1035,6 +1101,63 @@ function App() {
       }]);
     }
   };
+
+  const handleEditWord = useCallback((originalItem, { word, meaning }) => {
+    const newWord = (word || '').trim();
+    const newMeaning = (meaning || '').trim();
+    if (!newWord || !originalItem) return;
+
+    const origKey = getWordEditKey(originalItem);
+    if (!origKey) return;
+
+    const nextEdits = {
+      ...(wordEditsRef.current || {}),
+      [origKey]: {
+        word: newWord,
+        meaning: newMeaning,
+        updatedAt: Date.now()
+      }
+    };
+    setWordEdits(nextEdits);
+    saveWordEdits(nextEdits);
+    if (syncCode && syncCode.trim().length >= 3) {
+      syncWordEditsWithCloud(syncCode, nextEdits);
+    }
+
+    const oldWordLower = (originalItem.word || '').toLowerCase().trim();
+    setMyList(prev => {
+      let changed = false;
+      const updated = prev.map(item => {
+        const itemKey = getWordEditKey(item);
+        const itemWordLower = (item.word || '').toLowerCase().trim();
+        if (itemKey === origKey || itemWordLower === oldWordLower) {
+          changed = true;
+          return {
+            ...item,
+            _originalWord: item._originalWord || item.word,
+            word: newWord,
+            meaning: newMeaning,
+            _isEdited: true
+          };
+        }
+        return item;
+      });
+      return changed ? updated : prev;
+    });
+  }, [syncCode]);
+
+  const handleResetWordEdit = useCallback((originalItem) => {
+    const origKey = getWordEditKey(originalItem);
+    if (!origKey) return;
+    const nextEdits = { ...(wordEditsRef.current || {}) };
+    if (!nextEdits[origKey]) return;
+    delete nextEdits[origKey];
+    setWordEdits(nextEdits);
+    saveWordEdits(nextEdits);
+    if (syncCode && syncCode.trim().length >= 3) {
+      syncWordEditsWithCloud(syncCode, nextEdits);
+    }
+  }, [syncCode]);
 
   const handleImportMyList = (importedList) => {
     setMyList(prevList => {
@@ -1548,7 +1671,7 @@ function App() {
     fetch('/b1_vocab_data.json?t=' + Date.now())
       .then(res => res.json())
       .then(data => {
-        setVocabData(data);
+        setRawVocabData(data);
         setLoading(false);
       })
       .catch(err => {
@@ -2200,7 +2323,17 @@ function App() {
       )}
 
       <main style={{ flexGrow: 1 }}>
-        {activeTab === 'explorer' && <WordList vocabData={vocabData} myList={myList} onToggleMyList={handleToggleMyList} isAnonymous={isAnonymous} />}
+        {activeTab === 'explorer' && (
+          <WordList
+            vocabData={vocabData}
+            myList={myList}
+            onToggleMyList={handleToggleMyList}
+            isAnonymous={isAnonymous}
+            wordEdits={wordEdits}
+            onEditWord={handleEditWord}
+            onResetWordEdit={handleResetWordEdit}
+          />
+        )}
         {activeTab === 'practice' && <Flashcards vocabData={vocabData} onReview={handleReviewWord} />}
         {activeTab === 'ankii-speaking' && (
           <AnkiiSpeaking
@@ -2239,6 +2372,7 @@ function App() {
             isAnonymous={isAnonymous}
             reviewPosition={reviewPosition}
             onUpdateReviewPosition={handleUpdateReviewPosition}
+            wordEdits={wordEdits}
           />
         )}
         {activeTab === 'verb-tenses' && (
@@ -2361,6 +2495,7 @@ function App() {
             <MyList
               myList={myList}
               onToggleMyList={handleToggleMyList}
+              onEditWord={handleEditWord}
               onImportMyList={handleImportMyList}
               syncCode={syncCode}
               setSyncCode={(code) => {

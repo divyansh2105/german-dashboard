@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { WORD_CHUNKS_DATA } from '../data/wordChunksData';
 import { TECH_TERMS_DATA } from '../data/techTermsData';
+import { getWordEditKey, applyWordEditsToList } from '../utils/wordEdits';
 
 const CHUNK_CATEGORIES = Array.from(
   new Set(WORD_CHUNKS_DATA.map(c => c.primaryCategory).filter(Boolean))
@@ -54,7 +55,15 @@ const normalizeCategory = (cat) => {
             .trim();
 };
 
-export default function WordList({ vocabData, myList = [], onToggleMyList, isAnonymous }) {
+export default function WordList({
+  vocabData,
+  myList = [],
+  onToggleMyList,
+  isAnonymous,
+  wordEdits = {},
+  onEditWord,
+  onResetWordEdit
+}) {
   const [activeCategory, setActiveCategory] = useState('nouns');
   const [selectedLetter, setSelectedLetter] = useState('all');
   const [selectedClassFilter, setSelectedClassFilter] = useState('all');
@@ -62,13 +71,16 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedWord, setExpandedWord] = useState(null);
   const [visibleCount, setVisibleCount] = useState(50);
+  const [editingKey, setEditingKey] = useState(null);
+  const [editWordVal, setEditWordVal] = useState('');
+  const [editMeaningVal, setEditMeaningVal] = useState('');
 
   // Get active word list
   const activeWords = useMemo(() => {
-    if (activeCategory === 'chunks') return WORD_CHUNKS_DATA;
-    if (activeCategory === 'tech') return TECH_TERMS_DATA;
+    if (activeCategory === 'chunks') return applyWordEditsToList(WORD_CHUNKS_DATA, wordEdits);
+    if (activeCategory === 'tech') return applyWordEditsToList(TECH_TERMS_DATA, wordEdits);
     return vocabData[activeCategory] || [];
-  }, [vocabData, activeCategory]);
+  }, [vocabData, activeCategory, wordEdits]);
 
   // Find starting letters that actually contain items matching current filters
   const availableLetters = useMemo(() => {
@@ -343,11 +355,13 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
           {displayedWords.map((item, idx) => {
             const isExpanded = expandedWord === item.word;
             const isStarred = myList.some(starredItem => starredItem.word.toLowerCase() === item.word.toLowerCase());
+            const itemEditKey = getWordEditKey(item);
+            const isEditing = editingKey === itemEditKey;
             return (
               <div 
                 key={idx}
                 className={`glass-card word-card ${activeCategory.slice(0, -1)}`}
-                onClick={() => toggleExpand(item.word)}
+                onClick={() => { if (!isEditing) toggleExpand(item.word); }}
                 style={{display: 'flex', flexDirection: 'column'}}
               >
                 <div className="word-card-header" style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
@@ -356,6 +370,26 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
                     <button className="sound-btn" onClick={(e) => speakWord(e, item.word)} title="Listen Pronunciation" style={{fontSize: '18px', width: '32px', height: '32px'}}>
                       🔊
                     </button>
+                    {onEditWord && !isAnonymous && (
+                      <button
+                        type="button"
+                        className="sound-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isEditing) {
+                            setEditingKey(null);
+                          } else {
+                            setEditingKey(itemEditKey);
+                            setEditWordVal(item.word || '');
+                            setEditMeaningVal(item.meaning || '');
+                          }
+                        }}
+                        title="Edit word or meaning"
+                        style={{fontSize: '15px', width: '32px', height: '32px', color: isEditing ? '#38bdf8' : 'var(--text-muted)'}}
+                      >
+                        ✏️
+                      </button>
+                    )}
                     {onToggleMyList && !isAnonymous && (
                       <button 
                         type="button" 
@@ -370,11 +404,78 @@ export default function WordList({ vocabData, myList = [], onToggleMyList, isAno
                   </div>
                 </div>
                 
-                {item.conjugation && (
-                  <div className="word-conjugation" onClick={(e) => e.stopPropagation()}>{item.conjugation}</div>
+                {isEditing ? (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.key === 'Escape') {
+                        setEditingKey(null);
+                      } else if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (editWordVal.trim()) {
+                          onEditWord(item, { word: editWordVal, meaning: editMeaningVal });
+                          setEditingKey(null);
+                        }
+                      }
+                    }}
+                    style={{ display: 'flex', flexDirection: 'column', gap: '8px', margin: '8px 0 10px', padding: '10px', borderRadius: '10px', background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(56, 189, 248, 0.35)' }}
+                  >
+                    <input
+                      type="text"
+                      value={editWordVal}
+                      onChange={(e) => setEditWordVal(e.target.value)}
+                      placeholder="German word..."
+                      autoFocus
+                      style={{ padding: '6px 10px', borderRadius: '7px', background: 'rgba(0,0,0,0.4)', border: '1px solid var(--border-color)', color: '#fff', fontSize: '13px', fontWeight: '600' }}
+                    />
+                    <input
+                      type="text"
+                      value={editMeaningVal}
+                      onChange={(e) => setEditMeaningVal(e.target.value)}
+                      placeholder="English meaning..."
+                      style={{ padding: '6px 10px', borderRadius: '7px', background: 'rgba(0,0,0,0.4)', border: '1px solid var(--border-color)', color: '#fff', fontSize: '12.5px' }}
+                    />
+                    <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                      {item._isEdited && onResetWordEdit && (
+                        <button
+                          type="button"
+                          onClick={() => { onResetWordEdit(item); setEditingKey(null); }}
+                          style={{ padding: '4px 10px', borderRadius: '6px', background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.35)', color: '#fca5a5', fontSize: '11px', fontWeight: '700', cursor: 'pointer', marginRight: 'auto' }}
+                        >
+                          Reset
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setEditingKey(null)}
+                        style={{ padding: '4px 10px', borderRadius: '6px', background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: '11px', cursor: 'pointer' }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editWordVal.trim()) {
+                            onEditWord(item, { word: editWordVal, meaning: editMeaningVal });
+                            setEditingKey(null);
+                          }
+                        }}
+                        style={{ padding: '4px 12px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.25)', border: '1px solid rgba(16, 185, 129, 0.5)', color: '#6ee7b7', fontSize: '11px', fontWeight: '700', cursor: 'pointer' }}
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {item.conjugation && (
+                      <div className="word-conjugation" onClick={(e) => e.stopPropagation()}>{item.conjugation}</div>
+                    )}
+                    
+                    <div className="word-meaning" onClick={(e) => e.stopPropagation()}>{item.meaning}</div>
+                  </>
                 )}
-                
-                <div className="word-meaning" onClick={(e) => e.stopPropagation()}>{item.meaning}</div>
 
                 {/* Primary/Secondary Class Badges & Priority Badge */}
                 <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: 'auto', paddingTop: '10px'}}>
