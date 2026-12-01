@@ -187,10 +187,15 @@ export default function AnkiiSpeaking({
   const reviewIndexRef = useRef(0);
   const [isReviewPaused, setIsReviewPaused] = useState(false);
   const isReviewPausedRef = useRef(false);
+  const REVIEW_AUTO_EXIT_MS = 20 * 60 * 1000;
   const [reviewPhase, setReviewPhase] = useState('idle'); // 'idle' | 'speaking_de' | 'waiting_en' | 'speaking_en' | 'gap' | 'paused' | 'finished'
   const reviewPhaseRef = useRef('idle');
   const [reviewCountdown, setReviewCountdown] = useState(0);
   const [reviewToast, setReviewToast] = useState(null);
+  const [isEditingReviewCounter, setIsEditingReviewCounter] = useState(false);
+  const [reviewCounterInput, setReviewCounterInput] = useState('');
+  const [reviewRemainingSec, setReviewRemainingSec] = useState(20 * 60);
+  const [autoExitNotice, setAutoExitNotice] = useState(null);
   const [savedReviewIndex, setSavedReviewIndex] = useState(() => {
     try {
       const idx = localStorage.getItem('b1_anki_review_last_index');
@@ -1597,13 +1602,82 @@ export default function AnkiiSpeaking({
     playReviewCard(reviewIndexRef.current);
   }, [clearReviewTimers, playReviewCard]);
 
+  const persistReviewPosition = useCallback((idx, wordOverride) => {
+    const rawDeleted = deletedWords[idx];
+    const fallbackWord = typeof rawDeleted === 'string' ? rawDeleted : rawDeleted?.word;
+    const word = wordOverride || reviewListRef.current[idx]?.word || fallbackWord || '';
+    setSavedReviewIndex(idx);
+    try {
+      localStorage.setItem('b1_anki_review_last_index', String(idx));
+      localStorage.setItem('b1_anki_review_last_updated', String(Date.now()));
+      if (word) {
+        localStorage.setItem('b1_anki_review_last_word', word);
+      }
+    } catch (e) {}
+    if (onUpdateReviewPosition) {
+      onUpdateReviewPosition(idx, word);
+    }
+  }, [deletedWords, onUpdateReviewPosition]);
+
+  const handleManualSetReviewCounter = useCallback((rawValue, { startAfterSet = false } = {}) => {
+    const activeLen = isReviewActiveRef.current ? reviewListRef.current.length : deletedWords.length;
+    const num = parseInt(String(rawValue).trim(), 10);
+    if (isNaN(num) || num < 1 || num > activeLen) return false;
+
+    const idx = num - 1;
+    persistReviewPosition(idx);
+    setReviewIndex(idx);
+    reviewIndexRef.current = idx;
+    setIsEditingReviewCounter(false);
+
+    if (isReviewActiveRef.current) {
+      if (!isReviewPausedRef.current) {
+        playReviewCard(idx);
+      } else {
+        clearReviewTimers();
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      }
+    } else if (startAfterSet) {
+      handleStartReviewList(idx);
+    }
+    return true;
+  }, [deletedWords.length, persistReviewPosition, playReviewCard, clearReviewTimers, handleStartReviewList]);
+
   const handleExitReview = useCallback(() => {
+    if (reviewListRef.current.length > 0) {
+      const latestIdx = Math.max(0, Math.min(reviewIndexRef.current, reviewListRef.current.length - 1));
+      persistReviewPosition(latestIdx);
+    }
     clearReviewTimers();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     setIsReviewActive(false);
     isReviewActiveRef.current = false;
     setReviewPhase('idle');
-  }, [clearReviewTimers]);
+    setIsEditingReviewCounter(false);
+  }, [clearReviewTimers, persistReviewPosition]);
+
+  useEffect(() => {
+    if (!isReviewActive) return;
+
+    const startedAt = Date.now();
+    setReviewRemainingSec(20 * 60);
+    setAutoExitNotice(null);
+
+    const intervalId = setInterval(() => {
+      const remSec = Math.max(0, Math.ceil((REVIEW_AUTO_EXIT_MS - (Date.now() - startedAt)) / 1000));
+      setReviewRemainingSec(remSec);
+      if (remSec <= 0) {
+        clearInterval(intervalId);
+        const latestIdx = reviewListRef.current.length > 0
+          ? Math.max(0, Math.min(reviewIndexRef.current, reviewListRef.current.length - 1))
+          : 0;
+        handleExitReview();
+        setAutoExitNotice(`⏱️ Review automatically exited after 20 minutes — saved at word #${latestIdx + 1}.`);
+      }
+    }, 1000);
+
+    return () => clearInterval(intervalId);
+  }, [isReviewActive, handleExitReview, REVIEW_AUTO_EXIT_MS]);
 
   // ----------------------------------------------------
   // Voice Command Trigger & Continuous Speech Recognition
@@ -2220,6 +2294,26 @@ export default function AnkiiSpeaking({
               <span>Timers: {waitEnglishSec}s / {waitNextSec}s</span>
             </button>
 
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '6px 10px',
+                borderRadius: '10px',
+                background: reviewRemainingSec <= 120 ? 'rgba(239, 68, 68, 0.16)' : 'rgba(255, 255, 255, 0.05)',
+                border: reviewRemainingSec <= 120 ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid var(--border-color)',
+                color: reviewRemainingSec <= 120 ? '#fca5a5' : 'var(--text-secondary)',
+                fontSize: '11.5px',
+                fontWeight: '700',
+                fontVariantNumeric: 'tabular-nums'
+              }}
+              title="Review automatically exits after 20 minutes and saves your latest counter"
+            >
+              <span>⏳</span>
+              <span>{Math.floor(reviewRemainingSec / 60)}:{String(reviewRemainingSec % 60).padStart(2, '0')}</span>
+            </div>
+
             {SpeechRecognition && (
               <button
                 type="button"
@@ -2488,35 +2582,93 @@ export default function AnkiiSpeaking({
                   </span>
                 )}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)' }}>
                   Word {reviewIndex + 1} of {reviewList.length}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const input = window.prompt(`Jump to Word # (1 to ${reviewList.length}):`, String(reviewIndex + 1));
-                    if (input !== null) {
-                      const num = parseInt(input.trim(), 10);
-                      if (!isNaN(num) && num >= 1 && num <= reviewList.length) {
-                        playReviewCard(num - 1);
-                      }
-                    }
-                  }}
-                  style={{
-                    background: 'rgba(16, 185, 129, 0.15)',
-                    border: '1px solid rgba(16, 185, 129, 0.4)',
-                    color: '#10b981',
-                    fontSize: '10.5px',
-                    fontWeight: '700',
-                    padding: '2px 8px',
-                    borderRadius: '6px',
-                    cursor: 'pointer'
-                  }}
-                  title="Jump directly to any word number"
-                >
-                  🎯 Jump #
-                </button>
+                {isEditingReviewCounter ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }} onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="number"
+                      min={1}
+                      max={reviewList.length}
+                      value={reviewCounterInput}
+                      onChange={(e) => setReviewCounterInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleManualSetReviewCounter(reviewCounterInput);
+                        } else if (e.key === 'Escape') {
+                          setIsEditingReviewCounter(false);
+                        }
+                      }}
+                      autoFocus
+                      style={{
+                        width: '66px',
+                        padding: '3px 6px',
+                        borderRadius: '6px',
+                        background: 'rgba(0, 0, 0, 0.45)',
+                        border: '1px solid rgba(16, 185, 129, 0.5)',
+                        color: '#fff',
+                        fontSize: '11.5px',
+                        fontWeight: '700'
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleManualSetReviewCounter(reviewCounterInput)}
+                      style={{
+                        background: 'rgba(16, 185, 129, 0.25)',
+                        border: '1px solid rgba(16, 185, 129, 0.5)',
+                        color: '#6ee7b7',
+                        fontSize: '10.5px',
+                        fontWeight: '700',
+                        padding: '3px 8px',
+                        borderRadius: '6px',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Go
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingReviewCounter(false)}
+                      style={{
+                        background: 'rgba(255, 255, 255, 0.06)',
+                        border: '1px solid var(--border-color)',
+                        color: 'var(--text-muted)',
+                        fontSize: '10.5px',
+                        padding: '3px 6px',
+                        borderRadius: '6px',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReviewCounterInput(String(reviewIndex + 1));
+                      setIsEditingReviewCounter(true);
+                    }}
+                    style={{
+                      background: 'rgba(16, 185, 129, 0.15)',
+                      border: '1px solid rgba(16, 185, 129, 0.4)',
+                      color: '#10b981',
+                      fontSize: '10.5px',
+                      fontWeight: '700',
+                      padding: '2px 8px',
+                      borderRadius: '6px',
+                      cursor: 'pointer'
+                    }}
+                    title="Manually change counter position"
+                  >
+                    🎯 Set #
+                  </button>
+                )}
                 {reviewIndex > 0 && (
                   <button
                     type="button"
@@ -3021,6 +3173,32 @@ export default function AnkiiSpeaking({
             </h2>
           </div>
 
+          {autoExitNotice && (
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              padding: '10px 14px',
+              borderRadius: '12px',
+              background: 'rgba(245, 158, 11, 0.14)',
+              border: '1px solid rgba(245, 158, 11, 0.4)',
+              color: '#fcd34d',
+              fontSize: '12.5px',
+              fontWeight: '600',
+              marginBottom: '14px'
+            }}>
+              <span>{autoExitNotice}</span>
+              <button
+                type="button"
+                onClick={() => setAutoExitNotice(null)}
+                style={{ background: 'none', border: 'none', color: '#fcd34d', cursor: 'pointer', fontSize: '13px' }}
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           {/* Deleted Words & Cross-Device Cloud Sync Status Bar */}
           <div style={{
             display: 'flex',
@@ -3079,6 +3257,90 @@ export default function AnkiiSpeaking({
                 >
                   <span>🎧</span> Review List {savedReviewIndex > 0 && savedReviewIndex < deletedWords.length ? `(Resume #${savedReviewIndex + 1})` : `(${deletedWords.length})`}
                 </button>
+                {deletedWords.length > 0 && (
+                  isEditingReviewCounter ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <input
+                        type="number"
+                        min={1}
+                        max={deletedWords.length}
+                        value={reviewCounterInput}
+                        onChange={(e) => setReviewCounterInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleManualSetReviewCounter(reviewCounterInput);
+                          } else if (e.key === 'Escape') {
+                            setIsEditingReviewCounter(false);
+                          }
+                        }}
+                        autoFocus
+                        style={{
+                          width: '64px',
+                          padding: '4px 6px',
+                          borderRadius: '7px',
+                          background: 'rgba(0, 0, 0, 0.45)',
+                          border: '1px solid rgba(16, 185, 129, 0.5)',
+                          color: '#fff',
+                          fontSize: '11px',
+                          fontWeight: '700'
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleManualSetReviewCounter(reviewCounterInput)}
+                        style={{
+                          background: 'rgba(16, 185, 129, 0.25)',
+                          border: '1px solid rgba(16, 185, 129, 0.5)',
+                          color: '#6ee7b7',
+                          borderRadius: '7px',
+                          padding: '4px 8px',
+                          fontSize: '11px',
+                          fontWeight: '700',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingReviewCounter(false)}
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.06)',
+                          border: '1px solid var(--border-color)',
+                          color: 'var(--text-muted)',
+                          borderRadius: '7px',
+                          padding: '4px 6px',
+                          fontSize: '11px',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReviewCounterInput(String(Math.min(deletedWords.length, savedReviewIndex + 1)));
+                        setIsEditingReviewCounter(true);
+                      }}
+                      style={{
+                        background: 'rgba(16, 185, 129, 0.12)',
+                        border: '1px solid rgba(16, 185, 129, 0.35)',
+                        color: '#6ee7b7',
+                        borderRadius: '8px',
+                        padding: '5px 9px',
+                        fontSize: '11px',
+                        fontWeight: '700',
+                        cursor: 'pointer'
+                      }}
+                      title="Manually set the Review List counter position"
+                    >
+                      🎯 Set #
+                    </button>
+                  )
+                )}
                 <button
                   type="button"
                   onClick={() => setShowDeletedModal(true)}
@@ -3577,30 +3839,106 @@ export default function AnkiiSpeaking({
                   >
                     <span>🎧 {savedReviewIndex > 0 && savedReviewIndex < deletedWords.length ? `Resume Review at #${savedReviewIndex + 1} of ${deletedWords.length}` : `Start Review List (${deletedWords.length} Words in Order)`}</span>
                   </button>
-                  <div style={{ display: 'flex', justifyContent: 'center', gap: '14px', marginTop: '4px', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const input = window.prompt(`Jump to Word # (1 to ${deletedWords.length}):`, String(savedReviewIndex + 1));
-                        if (input !== null) {
-                          const num = parseInt(input.trim(), 10);
-                          if (!isNaN(num) && num >= 1 && num <= deletedWords.length) {
-                            setShowDeletedModal(false);
-                            handleStartReviewList(num - 1);
-                          }
-                        }
-                      }}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: 'var(--accent-color, #10b981)',
-                        fontSize: '11px',
-                        cursor: 'pointer',
-                        textDecoration: 'underline'
-                      }}
-                    >
-                      🎯 Jump to specific word #
-                    </button>
+                  <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '10px', marginTop: '4px', flexWrap: 'wrap' }}>
+                    {isEditingReviewCounter ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                        <input
+                          type="number"
+                          min={1}
+                          max={deletedWords.length}
+                          value={reviewCounterInput}
+                          onChange={(e) => setReviewCounterInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleManualSetReviewCounter(reviewCounterInput);
+                            } else if (e.key === 'Escape') {
+                              setIsEditingReviewCounter(false);
+                            }
+                          }}
+                          autoFocus
+                          style={{
+                            width: '70px',
+                            padding: '4px 8px',
+                            borderRadius: '7px',
+                            background: 'rgba(0, 0, 0, 0.45)',
+                            border: '1px solid rgba(16, 185, 129, 0.5)',
+                            color: '#fff',
+                            fontSize: '12px',
+                            fontWeight: '700'
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleManualSetReviewCounter(reviewCounterInput)}
+                          style={{
+                            background: 'rgba(16, 185, 129, 0.2)',
+                            border: '1px solid rgba(16, 185, 129, 0.45)',
+                            color: '#6ee7b7',
+                            borderRadius: '7px',
+                            padding: '4px 9px',
+                            fontSize: '11px',
+                            fontWeight: '700',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Save #
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (handleManualSetReviewCounter(reviewCounterInput, { startAfterSet: true })) {
+                              setShowDeletedModal(false);
+                            }
+                          }}
+                          style={{
+                            background: 'rgba(59, 130, 246, 0.2)',
+                            border: '1px solid rgba(59, 130, 246, 0.45)',
+                            color: '#93c5fd',
+                            borderRadius: '7px',
+                            padding: '4px 9px',
+                            fontSize: '11px',
+                            fontWeight: '700',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Start here
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsEditingReviewCounter(false)}
+                          style={{
+                            background: 'none',
+                            border: '1px solid var(--border-color)',
+                            color: 'var(--text-muted)',
+                            borderRadius: '7px',
+                            padding: '4px 7px',
+                            fontSize: '11px',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReviewCounterInput(String(Math.min(deletedWords.length, savedReviewIndex + 1)));
+                          setIsEditingReviewCounter(true);
+                        }}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--accent-color, #10b981)',
+                          fontSize: '11px',
+                          cursor: 'pointer',
+                          textDecoration: 'underline'
+                        }}
+                      >
+                        🎯 Set / jump to specific word #
+                      </button>
+                    )}
                     {savedReviewIndex > 0 && savedReviewIndex < deletedWords.length && (
                       <button
                         type="button"
