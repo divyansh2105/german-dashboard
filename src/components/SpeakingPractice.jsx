@@ -5,7 +5,8 @@ import {
   STT_ENGINE_STORAGE,
   getSupportedAudioMimeType,
   transcribeWithGroqWhisper,
-  computeSpeechStats
+  computeSpeechStats,
+  formatRecordingDuration
 } from '../utils/groqWhisper';
 import FluencyPractice from './FluencyPractice';
 import InterviewInformalTalk from './InterviewInformalTalk';
@@ -1111,6 +1112,9 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
                                   🎯 Clarity: {msg.stats.clarityPct}% ({msg.stats.clarityLabel})
                                 </span>
                               )}
+                              <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'rgba(0,0,0,0.3)', color: '#7dd3fc', fontWeight: '600' }}>
+                                🎙️ Total: {formatRecordingDuration(msg.stats.totalDurationSec)}
+                              </span>
                               <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'rgba(0,0,0,0.3)', color: 'var(--text-secondary)', fontWeight: '600' }}>
                                 ⏱️ {msg.stats.speakingRatioPct}% active · {msg.stats.pauseSec}s pauses (max {msg.stats.longestPauseSec}s)
                               </span>
@@ -1461,7 +1465,7 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
                       </div>
                       {evaluationStats.hasAudio && (
                         <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: '600' }}>
-                          🎙️ {evaluationStats.totalDurationSec}s recorded
+                          🎙️ {formatRecordingDuration(evaluationStats.totalDurationSec)} recorded
                         </span>
                       )}
                     </div>

@@ -4,7 +4,8 @@ import { queryGemini } from '../utils/geminiApi';
 import {
   getSupportedAudioMimeType,
   transcribeWithGroqWhisper,
-  computeSpeechStats
+  computeSpeechStats,
+  formatRecordingDuration
 } from '../utils/groqWhisper';
 
 const PRESET_SITUATIONS = [
@@ -1669,7 +1670,7 @@ Output raw JSON only.`;
                     </div>
                     {fluencyStats.hasAudio && (
                       <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: '600' }}>
-                        🎙️ {fluencyStats.totalDurationSec}s recorded
+                        🎙️ {formatRecordingDuration(fluencyStats.totalDurationSec)} recorded
                       </span>
                     )}
                   </div>

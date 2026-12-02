@@ -1,6 +1,16 @@
 export const GROQ_API_KEY_STORAGE = 'b1_groq_api_key';
 export const STT_ENGINE_STORAGE = 'b1_stt_engine';
 
+export function formatRecordingDuration(sec) {
+  if (typeof sec !== 'number' || !isFinite(sec) || sec <= 0) return '0s';
+  if (sec >= 60) {
+    const m = Math.floor(sec / 60);
+    const s = Math.round(sec % 60);
+    return s === 60 ? `${m + 1}m 0s` : `${m}m ${s}s`;
+  }
+  return `${Number(sec.toFixed(1))}s`;
+}
+
 const B1_CONNECTORS = [
   'weil', 'obwohl', 'dass', 'wenn', 'als', 'damit', 'deshalb', 'trotzdem',
   'außerdem', 'jedoch', 'während', 'bevor', 'nachdem', 'seitdem', 'sodass',

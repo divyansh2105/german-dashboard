@@ -3,7 +3,8 @@ import { queryGemini } from '../utils/geminiApi';
 import {
   getSupportedAudioMimeType,
   transcribeWithGroqWhisper,
-  computeSpeechStats
+  computeSpeechStats,
+  formatRecordingDuration
 } from '../utils/groqWhisper';
 import {
   INTERVIEW_INFORMAL_CATEGORIES,
@@ -1078,6 +1079,7 @@ Return JSON with this exact structure:
                       <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', fontSize: '11.5px', color: 'var(--text-secondary)' }}>
                         {stats.hasAudio && (
                           <>
+                            <span>🎙️ Total: <strong>{formatRecordingDuration(stats.totalDurationSec)}</strong></span>
                             <span>⚡ <strong>{stats.wpm}</strong> WPM ({stats.netWpm} net)</span>
                             <span>⏸️ <strong>{stats.speakingRatioPct}%</strong> speaking · {stats.pauseSec}s pauses</span>
                             {stats.clarityPct !== null && (
