@@ -11,6 +11,7 @@ import {
 } from '../data/interviewInformalData';
 
 const PRACTICED_STORAGE_KEY = 'b1_interview_informal_done';
+const ROUNDS_STORAGE_KEY = 'b1_interview_informal_rounds';
 
 export default function InterviewInformalTalk({
   apiKey,
@@ -43,6 +44,15 @@ export default function InterviewInformalTalk({
       return [];
     }
   });
+  const [completedRounds, setCompletedRounds] = useState(() => {
+    try {
+      const saved = parseInt(localStorage.getItem(ROUNDS_STORAGE_KEY) || '0', 10);
+      return isNaN(saved) ? 0 : saved;
+    } catch {
+      return 0;
+    }
+  });
+  const [roundBanner, setRoundBanner] = useState(null);
 
   // Voice recording states (Browser SpeechRecognition + Groq Whisper)
   const [isListening, setIsListening] = useState(false);
@@ -69,6 +79,12 @@ export default function InterviewInformalTalk({
       localStorage.setItem(PRACTICED_STORAGE_KEY, JSON.stringify(practicedIds));
     } catch {}
   }, [practicedIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ROUNDS_STORAGE_KEY, String(completedRounds));
+    } catch {}
+  }, [completedRounds]);
 
   const clearRecordings = () => {
     setRecordings(prev => {
@@ -134,6 +150,16 @@ export default function InterviewInformalTalk({
 
   const handleRandomQuestion = () => {
     if (filteredQuestions.length <= 1) return;
+    const unpracticed = filteredQuestions
+      .map((q, idx) => ({ q, idx }))
+      .filter(({ q, idx }) => idx !== safeIndex && !practicedIds.includes(q.id));
+
+    if (unpracticed.length > 0) {
+      const pick = unpracticed[Math.floor(Math.random() * unpracticed.length)];
+      handleSelectQuestion(pick.idx);
+      return;
+    }
+
     let nextIdx = safeIndex;
     while (nextIdx === safeIndex) {
       nextIdx = Math.floor(Math.random() * filteredQuestions.length);
@@ -354,7 +380,15 @@ Return JSON with this exact structure:
       setEvaluationResult(result);
 
       if (currentQuestion?.id && !practicedIds.includes(currentQuestion.id)) {
-        setPracticedIds(prev => [...prev, currentQuestion.id]);
+        const nextPracticed = [...practicedIds, currentQuestion.id];
+        if (nextPracticed.length >= INTERVIEW_INFORMAL_QUESTIONS.length) {
+          const nextRound = completedRounds + 1;
+          setCompletedRounds(nextRound);
+          setPracticedIds([]);
+          setRoundBanner(`🎉 All ${INTERVIEW_INFORMAL_QUESTIONS.length} questions completed (Round ${nextRound})! Progress reset — starting a fresh round.`);
+        } else {
+          setPracticedIds(nextPracticed);
+        }
       }
     } catch (err) {
       setErrorMsg(err.message || 'Evaluation failed.');
@@ -384,7 +418,7 @@ Return JSON with this exact structure:
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <span style={{ fontSize: '12px', fontWeight: '700', padding: '4px 10px', borderRadius: '999px', background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#6ee7b7' }}>
-              ✅ {practicedIds.length} / {INTERVIEW_INFORMAL_QUESTIONS.length} practiced
+              ✅ {practicedIds.length} / {INTERVIEW_INFORMAL_QUESTIONS.length} practiced{completedRounds > 0 ? ` · Round ${completedRounds + 1}` : ''}
             </span>
             <button
               type="button"
@@ -481,6 +515,20 @@ Return JSON with this exact structure:
         )}
       </div>
 
+      {/* Round Completion Banner */}
+      {roundBanner && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '10px 14px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.16)', border: '1px solid rgba(16, 185, 129, 0.45)', color: '#6ee7b7', fontSize: '13px', fontWeight: '600' }}>
+          <span>{roundBanner}</span>
+          <button
+            type="button"
+            onClick={() => setRoundBanner(null)}
+            style={{ background: 'none', border: 'none', color: '#6ee7b7', cursor: 'pointer', fontSize: '14px' }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Active Interview Question Card */}
       {currentQuestion && (
         <div className="glass-card" style={{ padding: '22px', display: 'flex', flexDirection: 'column', gap: '16px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
@@ -505,12 +553,12 @@ Return JSON with this exact structure:
               </button>
               <button
                 type="button"
-                onClick={() => handleSelectQuestion(Math.min(filteredQuestions.length - 1, safeIndex + 1))}
-                disabled={safeIndex >= filteredQuestions.length - 1}
+                onClick={() => handleSelectQuestion((safeIndex + 1) % filteredQuestions.length)}
                 className="nav-button"
-                style={{ padding: '5px 10px', fontSize: '12px', opacity: safeIndex >= filteredQuestions.length - 1 ? 0.4 : 1 }}
+                style={{ padding: '5px 10px', fontSize: '12px' }}
+                title={safeIndex >= filteredQuestions.length - 1 ? 'Wrap back to question #1' : 'Next question'}
               >
-                Next →
+                {safeIndex >= filteredQuestions.length - 1 ? '🔁 Start Over (#1)' : 'Next →'}
               </button>
             </div>
           </div>
