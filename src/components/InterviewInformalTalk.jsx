@@ -12,8 +12,9 @@ import {
 
 const PRACTICED_STORAGE_KEY = 'b1_interview_informal_done';
 const ROUNDS_STORAGE_KEY = 'b1_interview_informal_rounds';
+const ANSWER_SEC_STORAGE_KEY = 'b1_interview_answer_sec';
+const ANSWER_SEC_OPTIONS = [60, 90, 120];
 const PREP_SECONDS = 10;
-const ANSWER_SECONDS = 60;
 
 export default function InterviewInformalTalk({
   apiKey,
@@ -63,6 +64,15 @@ export default function InterviewInformalTalk({
   const [errorMsg, setErrorMsg] = useState(null);
 
   // Pressure timer state: 'idle' | 'prep' | 'answering'
+  const [answerDurationSec, setAnswerDurationSec] = useState(() => {
+    try {
+      const saved = parseInt(localStorage.getItem(ANSWER_SEC_STORAGE_KEY) || '60', 10);
+      return ANSWER_SEC_OPTIONS.includes(saved) ? saved : 60;
+    } catch {
+      return 60;
+    }
+  });
+  const answerDurationSecRef = useRef(answerDurationSec);
   const [timerPhase, setTimerPhase] = useState('idle');
   const [timerSec, setTimerSec] = useState(0);
 
@@ -99,6 +109,13 @@ export default function InterviewInformalTalk({
       localStorage.setItem(ROUNDS_STORAGE_KEY, String(completedRounds));
     } catch {}
   }, [completedRounds]);
+
+  useEffect(() => {
+    answerDurationSecRef.current = answerDurationSec;
+    try {
+      localStorage.setItem(ANSWER_SEC_STORAGE_KEY, String(answerDurationSec));
+    } catch {}
+  }, [answerDurationSec]);
 
   useEffect(() => {
     if (conversationTurns.length > 0 && threadEndRef.current) {
@@ -384,9 +401,10 @@ export default function InterviewInformalTalk({
       return;
     }
 
+    const totalAnswerSec = answerDurationSecRef.current || 60;
     setTimerPhase('answering');
-    setTimerSec(ANSWER_SECONDS);
-    let rem = ANSWER_SECONDS;
+    setTimerSec(totalAnswerSec);
+    let rem = totalAnswerSec;
     pressureIntervalRef.current = setInterval(() => {
       rem -= 1;
       setTimerSec(rem);
@@ -844,14 +862,36 @@ Return JSON with this exact structure:
                   🔊 Hear Question
                 </button>
                 {timerPhase === 'idle' ? (
-                  <button
-                    type="button"
-                    onClick={startPressureSimulation}
-                    style={{ padding: '7px 12px', borderRadius: '9px', background: 'rgba(239, 68, 68, 0.16)', border: '1px solid rgba(239, 68, 68, 0.45)', color: '#fca5a5', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
-                    title="Auto-play question, 10s prep countdown, then auto-record for 60s"
-                  >
-                    ⏱️ Simulate (10s + 60s)
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={startPressureSimulation}
+                      style={{ padding: '7px 12px', borderRadius: '9px', background: 'rgba(239, 68, 68, 0.16)', border: '1px solid rgba(239, 68, 68, 0.45)', color: '#fca5a5', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                      title={`Auto-play question, 10s prep countdown, then auto-record for ${answerDurationSec}s`}
+                    >
+                      ⏱️ Simulate (10s + {answerDurationSec}s)
+                    </button>
+                    {ANSWER_SEC_OPTIONS.map(sec => (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => setAnswerDurationSec(sec)}
+                        style={{
+                          padding: '6px 8px',
+                          borderRadius: '8px',
+                          fontSize: '11px',
+                          fontWeight: answerDurationSec === sec ? '800' : '600',
+                          background: answerDurationSec === sec ? 'rgba(239, 68, 68, 0.25)' : 'rgba(255,255,255,0.05)',
+                          border: answerDurationSec === sec ? '1px solid rgba(239, 68, 68, 0.55)' : '1px solid rgba(255,255,255,0.1)',
+                          color: answerDurationSec === sec ? '#fff' : 'var(--text-secondary)',
+                          cursor: 'pointer'
+                        }}
+                        title={`Set answer timer to ${sec} seconds`}
+                      >
+                        {sec}s
+                      </button>
+                    ))}
+                  </div>
                 ) : (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span style={{
