@@ -12,6 +12,8 @@ import {
 
 const PRACTICED_STORAGE_KEY = 'b1_interview_informal_done';
 const ROUNDS_STORAGE_KEY = 'b1_interview_informal_rounds';
+const PREP_SECONDS = 10;
+const ANSWER_SECONDS = 60;
 
 export default function InterviewInformalTalk({
   apiKey,
@@ -27,14 +29,6 @@ export default function InterviewInformalTalk({
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [questionIndex, setQuestionIndex] = useState(0);
   const [showEnglish, setShowEnglish] = useState(false);
-  const [showHints, setShowHints] = useState(true);
-  const [showQuestionList, setShowQuestionList] = useState(false);
-
-  const [userAnswer, setUserAnswer] = useState('');
-  const [isEvaluating, setIsEvaluating] = useState(false);
-  const [evaluationResult, setEvaluationResult] = useState(null);
-  const [speechStats, setSpeechStats] = useState(null);
-  const [errorMsg, setErrorMsg] = useState(null);
 
   const [practicedIds, setPracticedIds] = useState(() => {
     try {
@@ -54,6 +48,24 @@ export default function InterviewInformalTalk({
   });
   const [roundBanner, setRoundBanner] = useState(null);
 
+  // Blind listening + hints + STAR hooks
+  const [blindMode, setBlindMode] = useState(false);
+  const [blindTextRevealed, setBlindTextRevealed] = useState(false);
+  const [showHints, setShowHints] = useState(() => completedRounds === 0);
+  const [showStarHooks, setShowStarHooks] = useState(false);
+  const [showQuestionList, setShowQuestionList] = useState(false);
+
+  // Multi-turn scrollable interview thread
+  const [conversationTurns, setConversationTurns] = useState([]);
+  const [userAnswer, setUserAnswer] = useState('');
+  const [isEvaluating, setIsEvaluating] = useState(false);
+  const [isGeneratingFollowUp, setIsGeneratingFollowUp] = useState(false);
+  const [errorMsg, setErrorMsg] = useState(null);
+
+  // Pressure timer state: 'idle' | 'prep' | 'answering'
+  const [timerPhase, setTimerPhase] = useState('idle');
+  const [timerSec, setTimerSec] = useState(0);
+
   // Voice recording states (Browser SpeechRecognition + Groq Whisper)
   const [isListening, setIsListening] = useState(false);
   const [isWhisperRecording, setIsWhisperRecording] = useState(false);
@@ -66,9 +78,11 @@ export default function InterviewInformalTalk({
   const mediaStreamRef = useRef(null);
   const audioChunksRef = useRef([]);
   const whisperTimerRef = useRef(null);
+  const pressureIntervalRef = useRef(null);
   const recordingStartTimeRef = useRef(0);
   const whisperBaseTextRef = useRef('');
   const userAnswerRef = useRef('');
+  const threadEndRef = useRef(null);
 
   useEffect(() => {
     userAnswerRef.current = userAnswer;
@@ -86,7 +100,13 @@ export default function InterviewInformalTalk({
     } catch {}
   }, [completedRounds]);
 
-  const clearRecordings = () => {
+  useEffect(() => {
+    if (conversationTurns.length > 0 && threadEndRef.current) {
+      threadEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [conversationTurns.length]);
+
+  const clearPendingRecordings = () => {
     setRecordings(prev => {
       prev.forEach(r => {
         if (r?.audioUrl) {
@@ -97,9 +117,29 @@ export default function InterviewInformalTalk({
     });
   };
 
+  const clearThreadAudioUrls = (turns) => {
+    turns.forEach(t => {
+      if (Array.isArray(t.audioUrls)) {
+        t.audioUrls.forEach(url => {
+          try { URL.revokeObjectURL(url); } catch {}
+        });
+      }
+    });
+  };
+
+  const clearPressureTimer = () => {
+    if (pressureIntervalRef.current) {
+      clearInterval(pressureIntervalRef.current);
+      pressureIntervalRef.current = null;
+    }
+    setTimerPhase('idle');
+    setTimerSec(0);
+  };
+
   useEffect(() => {
     return () => {
       if (whisperTimerRef.current) clearInterval(whisperTimerRef.current);
+      if (pressureIntervalRef.current) clearInterval(pressureIntervalRef.current);
       if (mediaStreamRef.current) {
         mediaStreamRef.current.getTracks().forEach(t => t.stop());
       }
@@ -122,12 +162,21 @@ export default function InterviewInformalTalk({
     c => c.id === currentQuestion?.categoryId
   );
 
+  // Active question = latest interviewer follow-up if one exists, otherwise root question
+  const latestInterviewerTurn = [...conversationTurns].reverse().find(t => t.role === 'interviewer');
+  const activeQuestionDe = latestInterviewerTurn?.questionDe || currentQuestion?.questionDe || '';
+  const activeQuestionEn = latestInterviewerTurn?.questionEn || currentQuestion?.questionEn || '';
+
   const resetAttempt = () => {
+    clearPressureTimer();
     setUserAnswer('');
-    setEvaluationResult(null);
-    setSpeechStats(null);
     setErrorMsg(null);
-    clearRecordings();
+    setBlindTextRevealed(false);
+    clearPendingRecordings();
+    setConversationTurns(prev => {
+      clearThreadAudioUrls(prev);
+      return [];
+    });
     if (isListening && recognitionRef.current) {
       try { recognitionRef.current.stop(); } catch {}
     }
@@ -184,7 +233,7 @@ export default function InterviewInformalTalk({
     if (!groqApiKey || !groqApiKey.trim()) {
       setErrorMsg('Please set your Groq API Key first (🔑 Groq button above) to use Whisper.');
       if (onOpenGroqKeyModal) onOpenGroqKeyModal();
-      return;
+      return false;
     }
     setErrorMsg(null);
     try {
@@ -247,8 +296,10 @@ export default function InterviewInformalTalk({
       whisperTimerRef.current = setInterval(() => {
         setRecordingSeconds(prev => prev + 1);
       }, 1000);
+      return true;
     } catch (err) {
       setErrorMsg(`Microphone access denied or unavailable: ${err.message}`);
+      return false;
     }
   };
 
@@ -258,26 +309,14 @@ export default function InterviewInformalTalk({
     }
   };
 
-  const toggleVoiceInput = () => {
-    if (sttEngine === 'whisper') {
-      if (isWhisperRecording) stopWhisperRecording();
-      else startWhisperRecording();
-      return;
-    }
-
+  const startBrowserSpeech = () => {
     const SpeechRecognition = typeof window !== 'undefined'
       ? (window.SpeechRecognition || window.webkitSpeechRecognition)
       : null;
 
     if (!SpeechRecognition) {
       setErrorMsg('Speech recognition is not supported in this browser. Try Chrome or switch to Whisper.');
-      return;
-    }
-
-    if (isListening && recognitionRef.current) {
-      recognitionRef.current.stop();
-      setIsListening(false);
-      return;
+      return false;
     }
 
     setErrorMsg(null);
@@ -305,6 +344,74 @@ export default function InterviewInformalTalk({
     recognitionRef.current = recognition;
     recognition.start();
     setIsListening(true);
+    return true;
+  };
+
+  const stopAnyRecording = () => {
+    if (isWhisperRecording) stopWhisperRecording();
+    if (isListening && recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch {}
+      setIsListening(false);
+    }
+  };
+
+  const toggleVoiceInput = () => {
+    if (sttEngine === 'whisper') {
+      if (isWhisperRecording) stopWhisperRecording();
+      else startWhisperRecording();
+      return;
+    }
+
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+      return;
+    }
+    startBrowserSpeech();
+  };
+
+  // Pressure Simulation: Hear Question -> 10s Prep -> 60s Auto-Record -> Auto-Stop
+  const beginAnswerCountdown = async () => {
+    if (pressureIntervalRef.current) {
+      clearInterval(pressureIntervalRef.current);
+      pressureIntervalRef.current = null;
+    }
+    const started = sttEngine === 'whisper'
+      ? await startWhisperRecording()
+      : startBrowserSpeech();
+    if (!started) {
+      clearPressureTimer();
+      return;
+    }
+
+    setTimerPhase('answering');
+    setTimerSec(ANSWER_SECONDS);
+    let rem = ANSWER_SECONDS;
+    pressureIntervalRef.current = setInterval(() => {
+      rem -= 1;
+      setTimerSec(rem);
+      if (rem <= 0) {
+        clearPressureTimer();
+        stopAnyRecording();
+      }
+    }, 1000);
+  };
+
+  const startPressureSimulation = () => {
+    clearPressureTimer();
+    stopAnyRecording();
+    speakGerman(activeQuestionDe);
+
+    setTimerPhase('prep');
+    setTimerSec(PREP_SECONDS);
+    let rem = PREP_SECONDS;
+    pressureIntervalRef.current = setInterval(() => {
+      rem -= 1;
+      setTimerSec(rem);
+      if (rem <= 0) {
+        beginAnswerCountdown();
+      }
+    }, 1000);
   };
 
   const handleEvaluateAnswer = async () => {
@@ -318,12 +425,24 @@ export default function InterviewInformalTalk({
       return;
     }
 
+    clearPressureTimer();
+    stopAnyRecording();
     setErrorMsg(null);
     setIsEvaluating(true);
-    setSpeechStats(computeSpeechStats({ text: trimmed, recordings }));
+
+    const turnStats = computeSpeechStats({ text: trimmed, recordings });
+    const turnAudioUrls = recordings.map(r => r.audioUrl).filter(Boolean);
+
+    const historySummary = conversationTurns.length > 0
+      ? conversationTurns.map(t =>
+        t.role === 'interviewer'
+          ? `Interviewer Follow-Up: "${t.questionDe}"`
+          : `Candidate Answer: "${t.answerText}"`
+      ).join('\n')
+      : '';
 
     const systemInstruction = `You are a friendly, realistic German senior engineering manager conducting an informal German software engineering interview in Germany.
-Evaluate the candidate's spoken German answer to an informal interview question.
+Evaluate the candidate's spoken German answer to the active interview question.
 Focus on:
 1. Naturalness, conversational tone, and appropriate register (polite "Sie" or relaxed professional tone matching the prompt).
 2. Grammar accuracy at B1/B2 level (especially Konjunktiv II like würde/wäre/hätte/könnte, B2 connectors like einerseits...andererseits, obwohl, während, and subordinate verb-final word order).
@@ -331,8 +450,10 @@ Focus on:
 Return ONLY valid JSON matching the requested schema.`;
 
     const promptText = `Interview Category: ${currentCategoryMeta?.label || currentQuestion.categoryId}
-Interviewer Question (German): "${currentQuestion.questionDe}"
-Question Meaning (English): "${currentQuestion.questionEn}"
+Initial Question (German): "${currentQuestion.questionDe}"
+${historySummary ? `\nPrevious Turns:\n${historySummary}\n` : ''}
+Active Question Being Answered (German): "${activeQuestionDe}"
+Active Question Meaning (English): "${activeQuestionEn}"
 Target Focus: ${currentQuestion.focusHint}
 
 Candidate's Spoken/Typed Answer (German):
@@ -350,8 +471,7 @@ Return JSON with this exact structure:
       "why": "<brief 1-line explanation>"
     }
   ],
-  "upgradedNativeAnswer": "<A natural, relaxed, B2-level 3-5 sentence German answer the candidate could actually say in a real interview (not overly stiff)>",
-  "followUpQuestion": "<1 realistic German follow-up question the interviewer would naturally ask next>"
+  "upgradedNativeAnswer": "<A natural, relaxed, B2-level 3-5 sentence German answer the candidate could actually say in a real interview (not overly stiff)>"
 }`;
 
     try {
@@ -377,7 +497,23 @@ Return JSON with this exact structure:
           throw new Error('Could not parse Gemini evaluation response.');
         }
       }
-      setEvaluationResult(result);
+
+      setConversationTurns(prev => [
+        ...prev,
+        {
+          id: `cand_${Date.now()}`,
+          role: 'candidate',
+          questionDe: activeQuestionDe,
+          answerText: trimmed,
+          speechStats: turnStats,
+          audioUrls: turnAudioUrls,
+          evaluation: result
+        }
+      ]);
+
+      // Move ownership of audioUrls to the thread turn without revoking them
+      setRecordings([]);
+      setUserAnswer('');
 
       if (currentQuestion?.id && !practicedIds.includes(currentQuestion.id)) {
         const nextPracticed = [...practicedIds, currentQuestion.id];
@@ -385,7 +521,8 @@ Return JSON with this exact structure:
           const nextRound = completedRounds + 1;
           setCompletedRounds(nextRound);
           setPracticedIds([]);
-          setRoundBanner(`🎉 All ${INTERVIEW_INFORMAL_QUESTIONS.length} questions completed (Round ${nextRound})! Progress reset — starting a fresh round.`);
+          setShowHints(false);
+          setRoundBanner(`🎉 All ${INTERVIEW_INFORMAL_QUESTIONS.length} questions completed (Round ${nextRound})! Starter chunks are now hidden by default for Round ${nextRound + 1}.`);
         } else {
           setPracticedIds(nextPracticed);
         }
@@ -396,6 +533,92 @@ Return JSON with this exact structure:
       setIsEvaluating(false);
     }
   };
+
+  const handleAskFollowUp = async () => {
+    if (!apiKey || !apiKey.trim()) {
+      setErrorMsg('Please set your Gemini API Key first.');
+      return;
+    }
+    if (conversationTurns.length === 0) return;
+
+    setErrorMsg(null);
+    setIsGeneratingFollowUp(true);
+
+    const transcriptText = conversationTurns.map(t =>
+      t.role === 'interviewer'
+        ? `Interviewer: "${t.questionDe}"`
+        : `Candidate: "${t.answerText}"`
+    ).join('\n');
+
+    const systemInstruction = `You are a realistic, friendly German senior engineering manager / tech lead interviewing a software engineer in Germany.
+Based on what the candidate just said, react naturally in 1 short German sentence and ask ONE sharp, realistic follow-up question in German (polite "Sie", conversational, probing deeper into trade-offs, edge cases, concrete examples, or next steps—just like a real interviewer).
+Return ONLY valid JSON.`;
+
+    const promptText = `Topic Category: ${currentCategoryMeta?.label || currentQuestion.categoryId}
+Initial Question: "${currentQuestion.questionDe}"
+
+Conversation so far:
+${transcriptText}
+
+Return JSON with this exact structure:
+{
+  "reactionDe": "<1 brief natural German interviewer reaction acknowledging what the candidate just said, e.g. 'Interessanter Punkt mit dem Cache.'>",
+  "questionDe": "<1 realistic German follow-up question probing deeper>",
+  "questionEn": "<English translation of the follow-up question>"
+}`;
+
+    try {
+      const { parsedJson, text: rawText } = await queryGemini({
+        apiKey,
+        preferredModel: selectedModel,
+        availableModels,
+        prompt: promptText,
+        systemInstruction,
+        jsonMode: true,
+        onFallback: ({ failedModel, nextModel }) => {
+          if (setFallbackNotice) {
+            setFallbackNotice(`Model ${failedModel} overloaded. Trying ${nextModel}...`);
+          }
+        }
+      });
+
+      let followUp = parsedJson;
+      if (!followUp && rawText) {
+        try {
+          followUp = JSON.parse(rawText);
+        } catch {
+          throw new Error('Could not parse interviewer follow-up.');
+        }
+      }
+
+      if (!followUp?.questionDe) {
+        throw new Error('Interviewer did not return a follow-up question.');
+      }
+
+      setConversationTurns(prev => [
+        ...prev,
+        {
+          id: `int_${Date.now()}`,
+          role: 'interviewer',
+          reactionDe: followUp.reactionDe || '',
+          questionDe: followUp.questionDe,
+          questionEn: followUp.questionEn || ''
+        }
+      ]);
+
+      if (blindMode) {
+        speakGerman(`${followUp.reactionDe ? followUp.reactionDe + ' ' : ''}${followUp.questionDe}`);
+      }
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not generate follow-up question.');
+    } finally {
+      setIsGeneratingFollowUp(false);
+    }
+  };
+
+  const lastTurn = conversationTurns[conversationTurns.length - 1];
+  const isWaitingForCandidateReply = !lastTurn || lastTurn.role === 'interviewer';
+  const isTextHiddenByBlind = blindMode && !blindTextRevealed;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -413,13 +636,33 @@ Return JSON with this exact structure:
               <span>💼</span> Interview Informal Talk
             </h3>
             <p style={{ margin: '3px 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
-              50 realistic German SWE interview questions across 5 conversational categories
+              50 realistic SWE interview questions with multi-turn interviewer follow-ups
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <span style={{ fontSize: '12px', fontWeight: '700', padding: '4px 10px', borderRadius: '999px', background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#6ee7b7' }}>
-              ✅ {practicedIds.length} / {INTERVIEW_INFORMAL_QUESTIONS.length} practiced{completedRounds > 0 ? ` · Round ${completedRounds + 1}` : ''}
+              ✅ {practicedIds.length} / {INTERVIEW_INFORMAL_QUESTIONS.length}{completedRounds > 0 ? ` · Round ${completedRounds + 1}` : ''}
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                setBlindMode(prev => !prev);
+                setBlindTextRevealed(false);
+              }}
+              style={{
+                padding: '6px 11px',
+                borderRadius: '8px',
+                background: blindMode ? 'rgba(245, 158, 11, 0.22)' : 'rgba(255,255,255,0.06)',
+                border: blindMode ? '1px solid rgba(245, 158, 11, 0.55)' : '1px solid var(--border-color)',
+                color: blindMode ? '#fcd34d' : 'var(--text-secondary)',
+                fontSize: '12px',
+                fontWeight: '700',
+                cursor: 'pointer'
+              }}
+              title="Audio-first Blind Listening mode: hides question text until you click Reveal"
+            >
+              {blindMode ? '🙈 Blind Mode: ON' : '👁️ Blind Mode: OFF'}
+            </button>
             <button
               type="button"
               onClick={handleRandomQuestion}
@@ -432,7 +675,7 @@ Return JSON with this exact structure:
               onClick={() => setShowQuestionList(prev => !prev)}
               style={{ padding: '6px 12px', borderRadius: '8px', background: showQuestionList ? 'rgba(59, 130, 246, 0.25)' : 'rgba(255,255,255,0.06)', border: showQuestionList ? '1px solid rgba(59, 130, 246, 0.5)' : '1px solid var(--border-color)', color: '#fff', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
             >
-              📋 {showQuestionList ? 'Hide List' : `All Questions (${filteredQuestions.length})`}
+              📋 {showQuestionList ? 'Hide List' : `All (${filteredQuestions.length})`}
             </button>
           </div>
         </div>
@@ -541,7 +784,7 @@ Return JSON with this exact structure:
                 Question {safeIndex + 1} of {filteredQuestions.length}
               </span>
             </div>
-            <div style={{ display: 'flex', gap: '6px' }}>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={() => handleSelectQuestion(Math.max(0, safeIndex - 1))}
@@ -569,72 +812,317 @@ Return JSON with this exact structure:
             </div>
           )}
 
-          {/* Interviewer Question */}
+          {/* Root Interviewer Question */}
           <div style={{ padding: '16px', borderRadius: '12px', background: 'rgba(15, 23, 42, 0.65)', border: '1px solid rgba(255,255,255,0.1)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
-              <div style={{ fontSize: '17px', fontWeight: '700', lineHeight: 1.5, color: '#fff' }}>
-                „{currentQuestion.questionDe}“
-              </div>
-              <button
-                type="button"
-                onClick={() => speakGerman(currentQuestion.questionDe)}
-                style={{ flexShrink: 0, padding: '7px 12px', borderRadius: '9px', background: 'rgba(59, 130, 246, 0.2)', border: '1px solid rgba(59, 130, 246, 0.45)', color: '#93c5fd', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
-                title="Listen to the interviewer ask this question"
-              >
-                🔊 Hear Question
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={() => setShowEnglish(prev => !prev)}
-                style={{ padding: '4px 10px', borderRadius: '7px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-secondary)', fontSize: '11.5px', cursor: 'pointer' }}
-              >
-                {showEnglish ? '🙈 Hide English' : '🇬🇧 Show English'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowHints(prev => !prev)}
-                style={{ padding: '4px 10px', borderRadius: '7px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-secondary)', fontSize: '11.5px', cursor: 'pointer' }}
-              >
-                {showHints ? '🙈 Hide Starter Chunks' : '💡 Show Starter Chunks'}
-              </button>
-            </div>
-
-            {showEnglish && (
-              <div style={{ fontSize: '13px', color: 'var(--text-secondary)', paddingTop: '4px' }}>
-                {currentQuestion.questionEn}
-              </div>
-            )}
-
-            {showHints && (
-              <div style={{ padding: '10px 12px', borderRadius: '9px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <div style={{ fontSize: '12px', color: '#fcd34d' }}>
-                  <strong>💡 Tip:</strong> {currentQuestion.focusHint}
-                </div>
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                  {currentQuestion.starterChunks.map((chunk, i) => (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
+              <div style={{ flex: '1 1 280px' }}>
+                {isTextHiddenByBlind ? (
+                  <div style={{ padding: '12px 14px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.1)', border: '1px dashed rgba(245, 158, 11, 0.45)', color: '#fde68a', fontSize: '14px', fontWeight: '600', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <span>🎧 Blind Listening Active — Hear the question & react out loud!</span>
                     <button
-                      key={i}
                       type="button"
-                      onClick={() => speakGerman(chunk.replace(/…/g, ''))}
-                      style={{ padding: '3px 9px', borderRadius: '7px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)', color: '#fde68a', fontSize: '11.5px', cursor: 'pointer' }}
-                      title="Click to hear chunk"
+                      onClick={() => setBlindTextRevealed(true)}
+                      style={{ padding: '4px 10px', borderRadius: '7px', background: 'rgba(245, 158, 11, 0.25)', border: '1px solid rgba(245, 158, 11, 0.5)', color: '#fff', fontSize: '11.5px', fontWeight: '700', cursor: 'pointer' }}
                     >
-                      🔊 {chunk}
+                      👁️ Reveal Text
                     </button>
-                  ))}
-                </div>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '17px', fontWeight: '700', lineHeight: 1.5, color: '#fff' }}>
+                    „{currentQuestion.questionDe}“
+                  </div>
+                )}
               </div>
+
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', flexShrink: 0 }}>
+                <button
+                  type="button"
+                  onClick={() => speakGerman(activeQuestionDe)}
+                  style={{ padding: '7px 12px', borderRadius: '9px', background: 'rgba(59, 130, 246, 0.2)', border: '1px solid rgba(59, 130, 246, 0.45)', color: '#93c5fd', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                  title="Listen to the interviewer ask the current question"
+                >
+                  🔊 Hear Question
+                </button>
+                {timerPhase === 'idle' ? (
+                  <button
+                    type="button"
+                    onClick={startPressureSimulation}
+                    style={{ padding: '7px 12px', borderRadius: '9px', background: 'rgba(239, 68, 68, 0.16)', border: '1px solid rgba(239, 68, 68, 0.45)', color: '#fca5a5', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                    title="Auto-play question, 10s prep countdown, then auto-record for 60s"
+                  >
+                    ⏱️ Simulate (10s + 60s)
+                  </button>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{
+                      padding: '6px 11px',
+                      borderRadius: '9px',
+                      fontSize: '12px',
+                      fontWeight: '800',
+                      fontVariantNumeric: 'tabular-nums',
+                      background: timerPhase === 'prep' ? 'rgba(245, 158, 11, 0.22)' : (timerSec <= 10 ? 'rgba(239, 68, 68, 0.28)' : 'rgba(16, 185, 129, 0.22)'),
+                      border: timerPhase === 'prep' ? '1px solid rgba(245, 158, 11, 0.5)' : (timerSec <= 10 ? '1px solid rgba(239, 68, 68, 0.55)' : '1px solid rgba(16, 185, 129, 0.5)'),
+                      color: timerPhase === 'prep' ? '#fcd34d' : (timerSec <= 10 ? '#fca5a5' : '#6ee7b7')
+                    }}>
+                      {timerPhase === 'prep' ? `🧠 Prep: ${timerSec}s` : `🎙️ Answer: ${timerSec}s`}
+                    </span>
+                    {timerPhase === 'prep' && (
+                      <button
+                        type="button"
+                        onClick={beginAnswerCountdown}
+                        style={{ padding: '6px 10px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.22)', border: '1px solid rgba(16, 185, 129, 0.45)', color: '#6ee7b7', fontSize: '11.5px', fontWeight: '700', cursor: 'pointer' }}
+                      >
+                        Record Now ➔
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => { clearPressureTimer(); stopAnyRecording(); }}
+                      style={{ padding: '6px 9px', borderRadius: '8px', background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: '11.5px', cursor: 'pointer' }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {!isTextHiddenByBlind && (
+              <>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowEnglish(prev => !prev)}
+                    style={{ padding: '4px 10px', borderRadius: '7px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-secondary)', fontSize: '11.5px', cursor: 'pointer' }}
+                  >
+                    {showEnglish ? '🙈 Hide English' : '🇬🇧 Show English'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowHints(prev => !prev)}
+                    style={{ padding: '4px 10px', borderRadius: '7px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-secondary)', fontSize: '11.5px', cursor: 'pointer' }}
+                  >
+                    {showHints ? '🙈 Hide Starter Chunks' : '💡 Show Starter Chunks'}
+                  </button>
+                  {Array.isArray(currentQuestion.starHooks) && currentQuestion.starHooks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowStarHooks(prev => !prev)}
+                      style={{ padding: '4px 10px', borderRadius: '7px', background: showStarHooks ? 'rgba(6, 182, 212, 0.2)' : 'rgba(255,255,255,0.05)', border: showStarHooks ? '1px solid rgba(6, 182, 212, 0.45)' : '1px solid rgba(255,255,255,0.1)', color: showStarHooks ? '#67e8f9' : 'var(--text-secondary)', fontSize: '11.5px', cursor: 'pointer' }}
+                    >
+                      {showStarHooks ? '🙈 Hide STAR Hooks' : `⭐ STAR Hooks (${currentQuestion.starHooks.length})`}
+                    </button>
+                  )}
+                </div>
+
+                {showEnglish && (
+                  <div style={{ fontSize: '13px', color: 'var(--text-secondary)', paddingTop: '4px' }}>
+                    {currentQuestion.questionEn}
+                  </div>
+                )}
+
+                {showStarHooks && Array.isArray(currentQuestion.starHooks) && currentQuestion.starHooks.length > 0 && (
+                  <div style={{ padding: '9px 12px', borderRadius: '9px', background: 'rgba(6, 182, 212, 0.08)', border: '1px solid rgba(6, 182, 212, 0.3)', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                    <div style={{ fontSize: '11.5px', fontWeight: '700', color: '#67e8f9' }}>⭐ Your STAR Memory Hooks:</div>
+                    {currentQuestion.starHooks.map((hook, i) => (
+                      <div key={i} style={{ fontSize: '12px', color: '#cffafe' }}>• {hook}</div>
+                    ))}
+                  </div>
+                )}
+
+                {showHints && (
+                  <div style={{ padding: '10px 12px', borderRadius: '9px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ fontSize: '12px', color: '#fcd34d' }}>
+                      <strong>💡 Tip:</strong> {currentQuestion.focusHint}
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      {currentQuestion.starterChunks.map((chunk, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => speakGerman(chunk.replace(/…/g, ''))}
+                          style={{ padding: '3px 9px', borderRadius: '7px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)', color: '#fde68a', fontSize: '11.5px', cursor: 'pointer' }}
+                          title="Click to hear chunk"
+                        >
+                          🔊 {chunk}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
-          {/* Spoken / Typed Answer Area */}
+          {/* Scrollable Multi-Turn Interview Conversation Thread */}
+          {conversationTurns.length > 0 && (
+            <div style={{
+              maxHeight: '520px',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+              padding: '12px',
+              borderRadius: '12px',
+              background: 'rgba(0, 0, 0, 0.25)',
+              border: '1px solid rgba(255,255,255,0.08)'
+            }}>
+              {conversationTurns.map((turn, idx) => {
+                if (turn.role === 'interviewer') {
+                  return (
+                    <div key={turn.id} style={{ padding: '14px', borderRadius: '12px', background: 'rgba(139, 92, 246, 0.12)', border: '1px solid rgba(139, 92, 246, 0.35)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '11.5px', fontWeight: '800', color: '#ddd6fe', textTransform: 'uppercase' }}>
+                          🎤 Interviewer Follow-Up
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => speakGerman(`${turn.reactionDe ? turn.reactionDe + ' ' : ''}${turn.questionDe}`)}
+                          style={{ padding: '4px 10px', borderRadius: '7px', background: 'rgba(139, 92, 246, 0.25)', border: '1px solid rgba(139, 92, 246, 0.45)', color: '#fff', fontSize: '11.5px', fontWeight: '700', cursor: 'pointer' }}
+                        >
+                          🔊 Hear Follow-Up
+                        </button>
+                      </div>
+                      {turn.reactionDe && (
+                        <div style={{ fontSize: '13px', color: '#cbd5e1', fontStyle: 'italic' }}>
+                          {turn.reactionDe}
+                        </div>
+                      )}
+                      <div style={{ fontSize: '15.5px', fontWeight: '700', color: '#fff', lineHeight: 1.45 }}>
+                        „{turn.questionDe}“
+                      </div>
+                      {turn.questionEn && showEnglish && (
+                        <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                          {turn.questionEn}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                const evalRes = turn.evaluation;
+                const stats = turn.speechStats;
+                return (
+                  <div key={turn.id} style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '14px', borderRadius: '12px', background: 'rgba(15, 23, 42, 0.7)', border: '1px solid rgba(255,255,255,0.1)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+                      <span style={{ fontSize: '11.5px', fontWeight: '700', color: '#93c5fd', textTransform: 'uppercase' }}>
+                        🗣️ Your Answer #{Math.floor(idx / 2) + 1}
+                      </span>
+                      {evalRes && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          {evalRes.naturalnessLabel && (
+                            <span style={{ fontSize: '11px', fontWeight: '700', padding: '3px 8px', borderRadius: '999px', background: 'rgba(59, 130, 246, 0.2)', color: '#93c5fd' }}>
+                              {evalRes.naturalnessLabel}
+                            </span>
+                          )}
+                          <span style={{ fontSize: '13px', fontWeight: '800', color: '#6ee7b7' }}>
+                            {evalRes.score}/10
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{ fontSize: '13.5px', color: '#fff', lineHeight: 1.5, padding: '8px 10px', borderRadius: '8px', background: 'rgba(255,255,255,0.04)' }}>
+                      {turn.answerText}
+                    </div>
+
+                    {Array.isArray(turn.audioUrls) && turn.audioUrls.length > 0 && (
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        {turn.audioUrls.map((url, aIdx) => (
+                          <audio key={aIdx} controls src={url} style={{ height: '30px' }} />
+                        ))}
+                      </div>
+                    )}
+
+                    {stats && (
+                      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+                        {stats.hasAudio && (
+                          <>
+                            <span>⚡ <strong>{stats.wpm}</strong> WPM ({stats.netWpm} net)</span>
+                            <span>⏸️ <strong>{stats.speakingRatioPct}%</strong> speaking · {stats.pauseSec}s pauses</span>
+                            {stats.clarityPct !== null && (
+                              <span>🎙️ Clarity: <strong>{stats.clarityPct}%</strong></span>
+                            )}
+                          </>
+                        )}
+                        <span>📝 <strong>{stats.wordCount}</strong> words · {stats.connectorsFound?.length || 0} B1/B2</span>
+                      </div>
+                    )}
+
+                    {evalRes && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '4px', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+                        {Array.isArray(evalRes.strengths) && evalRes.strengths.length > 0 && (
+                          <div style={{ fontSize: '12.5px', color: '#a7f3d0' }}>
+                            <strong>✅ Worked well:</strong> {evalRes.strengths.join(' ')}
+                          </div>
+                        )}
+                        {Array.isArray(evalRes.improvements) && evalRes.improvements.length > 0 && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            {evalRes.improvements.map((imp, i) => (
+                              <div key={i} style={{ padding: '6px 9px', borderRadius: '7px', background: 'rgba(0,0,0,0.28)', fontSize: '12px', lineHeight: 1.4 }}>
+                                <span style={{ color: '#fca5a5' }}>{imp.issue}</span> → <span style={{ color: '#6ee7b7', fontWeight: '600' }}>„{imp.better}“</span>
+                                {imp.why && <span style={{ color: 'var(--text-muted)' }}> ({imp.why})</span>}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {evalRes.upgradedNativeAnswer && (
+                          <div style={{ padding: '9px 11px', borderRadius: '8px', background: 'rgba(59, 130, 246, 0.12)', border: '1px solid rgba(59, 130, 246, 0.28)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                              <span style={{ fontSize: '11.5px', fontWeight: '700', color: '#93c5fd' }}>🗣️ Native-Sounding Version:</span>
+                              <button
+                                type="button"
+                                onClick={() => speakGerman(evalRes.upgradedNativeAnswer)}
+                                style={{ padding: '2px 8px', borderRadius: '6px', background: 'rgba(59, 130, 246, 0.25)', border: 'none', color: '#fff', fontSize: '11px', cursor: 'pointer' }}
+                              >
+                                🔊 Listen
+                              </button>
+                            </div>
+                            <div style={{ fontSize: '13px', color: '#fff', lineHeight: 1.45 }}>
+                              {evalRes.upgradedNativeAnswer}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              <div ref={threadEndRef} />
+            </div>
+          )}
+
+          {/* Ask Interviewer Follow-Up Action Bar (after candidate answers) */}
+          {lastTurn && lastTurn.role === 'candidate' && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', padding: '12px 14px', borderRadius: '12px', background: 'rgba(139, 92, 246, 0.1)', border: '1px solid rgba(139, 92, 246, 0.35)' }}>
+              <span style={{ fontSize: '13px', color: '#e2e8f0' }}>
+                Want to keep the interview going? Have the interviewer push back or probe deeper:
+              </span>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={handleAskFollowUp}
+                  disabled={isGeneratingFollowUp}
+                  style={{ padding: '8px 16px', borderRadius: '9px', background: 'linear-gradient(135deg, #8b5cf6, #3b82f6)', border: 'none', color: '#fff', fontSize: '12.5px', fontWeight: '700', cursor: 'pointer', opacity: isGeneratingFollowUp ? 0.6 : 1 }}
+                >
+                  {isGeneratingFollowUp ? '⏳ Interviewer Thinking...' : '🎤 Ask Interviewer Follow-Up'}
+                </button>
+                <button
+                  type="button"
+                  onClick={resetAttempt}
+                  style={{ padding: '8px 12px', borderRadius: '9px', background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', fontSize: '12px', cursor: 'pointer' }}
+                >
+                  ↺ Reset Thread
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Spoken / Typed Answer Area (shown when awaiting candidate reply, or always accessible) */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
               <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                Your Spoken Answer (German)
+                {latestInterviewerTurn ? 'Your Reply to Follow-Up (German)' : 'Your Spoken Answer (German)'}
               </span>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                 <button
@@ -665,10 +1153,10 @@ Return JSON with this exact structure:
                 {userAnswer && (
                   <button
                     type="button"
-                    onClick={resetAttempt}
+                    onClick={() => { setUserAnswer(''); clearPendingRecordings(); }}
                     style={{ padding: '7px 10px', borderRadius: '9px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: '12px', cursor: 'pointer' }}
                   >
-                    Clear
+                    Clear Draft
                   </button>
                 )}
               </div>
@@ -677,14 +1165,16 @@ Return JSON with this exact structure:
             <textarea
               value={userAnswer}
               onChange={(e) => setUserAnswer(e.target.value)}
-              rows={4}
-              placeholder="Antworten Sie hier spontan auf Deutsch (oder drücken Sie oben auf Record)..."
+              rows={3}
+              placeholder={latestInterviewerTurn
+                ? 'Antworten Sie hier auf die Nachfrage des Interviewers...'
+                : 'Antworten Sie hier spontan auf Deutsch (oder drücken Sie oben auf Record)...'}
               style={{
                 width: '100%',
                 padding: '12px 14px',
                 borderRadius: '12px',
                 background: 'rgba(0, 0, 0, 0.35)',
-                border: '1px solid var(--border-color)',
+                border: isWaitingForCandidateReply ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid var(--border-color)',
                 color: '#fff',
                 fontSize: '14px',
                 lineHeight: 1.5,
@@ -714,100 +1204,14 @@ Return JSON with this exact structure:
                 className="feedback-btn good"
                 style={{ width: 'auto', padding: '10px 20px', fontSize: '13px', opacity: (!userAnswer.trim() || isEvaluating) ? 0.6 : 1 }}
               >
-                {isEvaluating ? '⏳ Evaluating Answer...' : '✨ Evaluate Interview Answer'}
+                {isEvaluating
+                  ? '⏳ Evaluating Answer...'
+                  : latestInterviewerTurn
+                    ? '✨ Evaluate Follow-Up Reply'
+                    : '✨ Evaluate Interview Answer'}
               </button>
             </div>
           </div>
-
-          {/* Speech Stats */}
-          {speechStats && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '10px', padding: '12px', borderRadius: '12px', background: 'rgba(15, 23, 42, 0.5)', border: '1px solid rgba(255,255,255,0.08)' }}>
-              {speechStats.hasAudio && (
-                <>
-                  <div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Pace (Net)</div>
-                    <div style={{ fontSize: '15px', fontWeight: '700', color: '#fff' }}>{speechStats.wpm} WPM ({speechStats.netWpm} net)</div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Speaking vs. Pauses</div>
-                    <div style={{ fontSize: '15px', fontWeight: '700', color: '#fff' }}>{speechStats.speakingRatioPct}% · {speechStats.pauseSec}s pauses</div>
-                  </div>
-                  {speechStats.clarityPct !== null && (
-                    <div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Whisper Clarity</div>
-                      <div style={{ fontSize: '15px', fontWeight: '700', color: '#fff' }}>{speechStats.clarityPct}% ({speechStats.clarityLabel})</div>
-                    </div>
-                  )}
-                </>
-              )}
-              <div>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Words / Connectors</div>
-                <div style={{ fontSize: '15px', fontWeight: '700', color: '#fff' }}>{speechStats.wordCount} words · {speechStats.connectorsFound?.length || 0} B1/B2</div>
-              </div>
-            </div>
-          )}
-
-          {/* Gemini Interview Evaluation */}
-          {evaluationResult && (
-            <div style={{ padding: '18px', borderRadius: '14px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.3)', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                <div style={{ fontSize: '16px', fontWeight: '800', color: '#fff' }}>
-                  Interview Score: <span style={{ color: '#6ee7b7' }}>{evaluationResult.score}/10</span>
-                </div>
-                {evaluationResult.naturalnessLabel && (
-                  <span style={{ fontSize: '12px', fontWeight: '700', padding: '4px 10px', borderRadius: '999px', background: 'rgba(59, 130, 246, 0.2)', color: '#93c5fd' }}>
-                    {evaluationResult.naturalnessLabel}
-                  </span>
-                )}
-              </div>
-
-              {Array.isArray(evaluationResult.strengths) && evaluationResult.strengths.length > 0 && (
-                <div>
-                  <div style={{ fontSize: '12px', fontWeight: '700', color: '#6ee7b7', marginBottom: '4px' }}>✅ What worked well:</div>
-                  <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                    {evaluationResult.strengths.map((s, i) => <li key={i}>{s}</li>)}
-                  </ul>
-                </div>
-              )}
-
-              {Array.isArray(evaluationResult.improvements) && evaluationResult.improvements.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <div style={{ fontSize: '12px', fontWeight: '700', color: '#fcd34d' }}>🔧 Natural Upgrades:</div>
-                  {evaluationResult.improvements.map((imp, i) => (
-                    <div key={i} style={{ padding: '8px 10px', borderRadius: '8px', background: 'rgba(0,0,0,0.25)', fontSize: '12.5px', lineHeight: 1.45 }}>
-                      <div style={{ color: '#fca5a5' }}>• {imp.issue}</div>
-                      <div style={{ color: '#6ee7b7', fontWeight: '600' }}>→ „{imp.better}“</div>
-                      {imp.why && <div style={{ color: 'var(--text-muted)', fontSize: '11.5px' }}>{imp.why}</div>}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {evaluationResult.upgradedNativeAnswer && (
-                <div style={{ padding: '12px', borderRadius: '10px', background: 'rgba(59, 130, 246, 0.12)', border: '1px solid rgba(59, 130, 246, 0.3)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                    <span style={{ fontSize: '12px', fontWeight: '700', color: '#93c5fd' }}>🗣️ Natural Native-Sounding Version:</span>
-                    <button
-                      type="button"
-                      onClick={() => speakGerman(evaluationResult.upgradedNativeAnswer)}
-                      style={{ padding: '3px 9px', borderRadius: '6px', background: 'rgba(59, 130, 246, 0.25)', border: 'none', color: '#fff', fontSize: '11.5px', cursor: 'pointer' }}
-                    >
-                      🔊 Listen
-                    </button>
-                  </div>
-                  <div style={{ fontSize: '13.5px', color: '#fff', lineHeight: 1.55 }}>
-                    {evaluationResult.upgradedNativeAnswer}
-                  </div>
-                </div>
-              )}
-
-              {evaluationResult.followUpQuestion && (
-                <div style={{ fontSize: '13px', color: '#e2e8f0', paddingTop: '4px' }}>
-                  <strong>🎤 Likely Follow-Up:</strong> „{evaluationResult.followUpQuestion}“
-                </div>
-              )}
-            </div>
-          )}
         </div>
       )}
     </div>
