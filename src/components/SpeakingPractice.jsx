@@ -8,6 +8,7 @@ import {
   computeSpeechStats
 } from '../utils/groqWhisper';
 import FluencyPractice from './FluencyPractice';
+import InterviewInformalTalk from './InterviewInformalTalk';
 
 const TOPIC_HELPERS = [
   {
@@ -908,6 +909,17 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
           <button
             type="button"
             onClick={() => {
+              setActiveMode('interview-informal');
+              localStorage.setItem('b1_speaking_active_mode', 'interview-informal');
+            }}
+            className={`nav-button ${activeMode === 'interview-informal' ? 'active' : ''}`}
+            style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
+          >
+            💼 Interview Informal Talk
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               setActiveMode('conversation');
               localStorage.setItem('b1_speaking_active_mode', 'conversation');
               setUserInput('');
@@ -942,6 +954,24 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
         {/* MODE 0: Fluency Practice UI (Default) */}
         {activeMode === 'fluency' && (
           <FluencyPractice
+            apiKey={apiKey}
+            selectedModel={selectedModel}
+            availableModels={availableModels}
+            fallbackNotice={fallbackNotice}
+            setFallbackNotice={setFallbackNotice}
+            speakGermanText={speakGermanText}
+            groqApiKey={groqApiKey}
+            sttEngine={sttEngine}
+            onOpenGroqKeyModal={() => {
+              setTempGroqKey(groqApiKey || '');
+              setShowGroqKeyModal(true);
+            }}
+          />
+        )}
+
+        {/* MODE 0.5: Interview Informal Talk */}
+        {activeMode === 'interview-informal' && (
+          <InterviewInformalTalk
             apiKey={apiKey}
             selectedModel={selectedModel}
             availableModels={availableModels}
