@@ -665,7 +665,7 @@ Return a raw JSON object matching this schema exactly:
     { "english": "to catch up", "germanHint": "sich austauschen / nachholen" }
   ],
   "referenceGermanTranslation": "Accurate, clean B1 standard German translation using conversational Perfekt",
-  "nativeColloquialGerman": "100% natural, colloquial German version of how a native speaker would say this in casual everyday conversation (favoring Perfekt for past actions)"
+  "nativeColloquialGerman": "A clear, natural B1/B2-sounding spoken German version of how to say this smoothly in everyday conversation (favoring Perfekt for past actions, avoiding obscure slang or C2-only idioms)"
 }
 Output raw JSON only. Do not wrap in markdown code fences.`;
 
@@ -723,7 +723,7 @@ Output raw JSON only. Do not wrap in markdown code fences.`;
       const fallbackCritique = {
         overallScore: 85,
         rating: "good",
-        summary: "Good conversational attempt! You conveyed the main points well. Compare your word order with the native colloquial version below.",
+        summary: "Good conversational attempt! You conveyed the main points well. Compare your word order with the B1/B2-sounding version below.",
         wordOrderCritique: {
           rating: "minor_issues",
           explanation: "In subordinate clauses introduced by 'weil' or 'dass', verify that your conjugated verb is placed at the very end. In main clauses, maintain Verb in Position 2."
@@ -762,7 +762,7 @@ Output raw JSON only. Do not wrap in markdown code fences.`;
     const evalPrompt = `Here is my German response for this scenario:
 "${userTranslation.trim()}"
 
-Critique my word order (especially verb placement and connectors), correct any errors, and give me a 100% natural, colloquial German version of how a native speaker would say this in casual conversation.
+Critique my word order (especially verb placement and connectors), correct any errors, and give me a natural, achievable B1/B2-sounding spoken German version for everyday conversation.
 
 IMPORTANT CONVERSATIONAL DIRECTIVES:
 1. CREATIVE FLEXIBILITY & ADDED INFORMATION:
@@ -789,7 +789,7 @@ CRITICAL EVALUATION TASKS:
    - NEVER penalize, deduct points, or consider the response incorrect for adding extra information or deviating from a rigid word-for-word translation of the English prompt.
    - The English prompt serves as scenario inspiration, NOT a strict translation key. Evaluate the student's German on its own linguistic merits: grammatical accuracy, word order (verbs, connectors), case endings, and natural conversational flow.
    - If the student added extra information or creative expressions, positively acknowledge their conversational initiative in the summary.
-   - In your 'nativeColloquialGerman' version, preserve and polish their added ideas and details into smooth native German rather than throwing them away or reverting to the original English prompt.
+   - In your 'nativeColloquialGerman' version, preserve and polish their added ideas and details into smooth, natural B1/B2-sounding German rather than throwing them away or reverting to the original English prompt.
 2. SPOKEN PAST TENSE DIRECTIVE (PERFEKT PREFERRED OVER PRÄTERITUM):
    - The student will almost always use Perfekt (haben/sein + Partizip II) instead of Präteritum for past actions.
    - NEVER penalize, deduct points, or treat Perfekt as inferior when the student describes past actions using Perfekt (e.g., 'ich habe gearbeitet', 'wir sind gefahren', 'er hat gesagt'). Both are grammatically correct, and Perfekt is the primary natural spoken form in German!
@@ -809,7 +809,7 @@ CRITICAL EVALUATION TASKS:
    - Check case inflections (Akkusativ, Dativ, Genitiv), prepositions, adjective endings, noun gender, and tense formation.
    - Only flag genuine linguistic errors in German grammar and vocabulary. Do NOT flag differences in content or added information as errors!
 5. 100% NATURAL, COLLOQUIAL GERMAN:
-   - Provide a 100% natural, colloquial German version of what the student said (incorporating their added details and personal phrasing) as a native German speaker would casually express it in everyday conversation (using natural colloquial particles like 'halt', 'mal', 'eben', smooth idioms, spoken rhythm, and conversational Perfekt).
+   - Provide a natural, achievable B1/B2-sounding spoken German version of what the student said (incorporating their added details and personal phrasing) using clear B1/B2 connectors, natural particles like 'halt' or 'mal' where helpful, smooth spoken rhythm, and conversational Perfekt—without obscure slang or C2-only idioms.
 6. CRITICAL LANGUAGE REQUIREMENT:
    - All critique remarks, explanations, rules, and notes MUST BE WRITTEN IN ENGLISH so the student clearly grasps why their word order or grammar was incorrect.
 
@@ -830,7 +830,7 @@ Output ONLY a JSON object matching this schema:
       "explanation": "Explanation in English of the rule and why it was corrected"
     }
   ],
-  "nativeColloquialGerman": "100% natural colloquial German paragraph as spoken by a native in casual conversation",
+  "nativeColloquialGerman": "Natural B1/B2-sounding spoken German paragraph for everyday conversation",
   "colloquialNuances": [
     {
       "phrase": "colloquial phrase or particle in German",
@@ -1667,7 +1667,7 @@ Output raw JSON only.`;
                       border: '1px solid rgba(59, 130, 246, 0.4)'
                     }}
                   >
-                    {isEvaluating ? '🔄 Evaluating Word Order & Grammar...' : 'Critique Translation & Native Version ➔'}
+                    {isEvaluating ? '🔄 Evaluating Word Order & Grammar...' : 'Critique Translation & B1/B2 Version ➔'}
                   </button>
                 </div>
               </div>
@@ -1955,7 +1955,7 @@ Output raw JSON only.`;
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <span style={{ fontSize: '20px' }}>🇩🇪</span>
                       <strong style={{ fontSize: '14px', color: '#6ee7b7', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                        100% Natural Spoken Native Version (Casual Conversation)
+                        B1/B2-Sounding Spoken Version (Casual Conversation)
                       </strong>
                     </div>
 
@@ -1963,7 +1963,7 @@ Output raw JSON only.`;
                       type="button"
                       onClick={() => speakGerman(critiqueResult.nativeColloquialGerman)}
                       className="sound-btn"
-                      title="Listen to native spoken German"
+                      title="Listen to B1/B2 spoken German"
                       style={{ fontSize: '13px', padding: '6px 14px', background: 'rgba(52, 211, 153, 0.2)', border: '1px solid rgba(52, 211, 153, 0.4)', borderRadius: '10px', color: '#fff', display: 'flex', alignItems: 'center', gap: '6px' }}
                     >
                       <span>🔊</span>
@@ -1992,7 +1992,7 @@ Output raw JSON only.`;
                       borderTop: '1px solid rgba(52, 211, 153, 0.2)'
                     }}>
                       <span style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', color: '#6ee7b7' }}>
-                        💡 Spoken Native Nuances &amp; Particles:
+                        💡 Useful B1/B2 Phrasing &amp; Particles:
                       </span>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                         {critiqueResult.colloquialNuances.map((cn, idx) => (

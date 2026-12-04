@@ -443,7 +443,7 @@ Return JSON with this exact structure:
       "why": "<brief 1-line explanation>"
     }
   ],
-  "upgradedNativeAnswer": "<A natural, relaxed, B2-level 3-5 sentence German answer the candidate could actually say in a real interview (not overly stiff)>"
+  "upgradedNativeAnswer": "<A clear, natural, achievable B1/B2-sounding 3-5 sentence German answer the candidate could actually say in a real interview (natural connectors and conversational Perfekt, avoiding rare C2 idioms or overly stiff phrasing)>"
 }`;
 
     try {
@@ -982,7 +982,7 @@ Return JSON with this exact structure:
                         {evalRes.upgradedNativeAnswer && (
                           <div style={{ padding: '9px 11px', borderRadius: '8px', background: 'rgba(59, 130, 246, 0.12)', border: '1px solid rgba(59, 130, 246, 0.28)' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                              <span style={{ fontSize: '11.5px', fontWeight: '700', color: '#93c5fd' }}>🗣️ Native-Sounding Version:</span>
+                              <span style={{ fontSize: '11.5px', fontWeight: '700', color: '#93c5fd' }}>🗣️ B1/B2-Sounding Version:</span>
                               <button
                                 type="button"
                                 className="sound-btn"

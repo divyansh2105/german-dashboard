@@ -370,7 +370,7 @@ Return ONLY valid JSON:
   "messageRetention": "<Did they keep the core message and details when compressing to 60s?>",
   "fluencyProgress": "<How pace, pauses, or automatic phrasing improved across takes>",
   "remainingBottlenecks": ["<1-2 specific German phrasing bottlenecks that still slowed them down>"],
-  "upgraded60sVersion": "<A crisp, natural 60-second German version (~110-130 words) preserving the key details>"
+  "upgraded60sVersion": "<A crisp, natural B1/B2-sounding 60-second German version (~110-130 words) preserving the key details>"
 }`;
 
     try {
@@ -713,7 +713,7 @@ export function CompressionDrillPanel({ tools, speakGermanText }) {
               {compressionReview.upgraded60sVersion && (
                 <div style={{ padding: '8px 10px', borderRadius: '8px', background: 'rgba(59, 130, 246, 0.12)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                    <strong style={{ color: '#93c5fd' }}>🗣️ Crisp 60s Benchmark Version:</strong>
+                    <strong style={{ color: '#93c5fd' }}>🗣️ Crisp 60s B1/B2-Sounding Version:</strong>
                     {speakGermanText && (
                       <button
                         type="button"
