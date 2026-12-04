@@ -1,0 +1,736 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { queryGemini } from '../utils/geminiApi';
+import {
+  getSupportedAudioMimeType,
+  transcribeWithGroqWhisper,
+  computeSpeechStats,
+  formatRecordingDuration
+} from '../utils/groqWhisper';
+
+const ANSWER_SEC_STORAGE_KEY = 'b1_interview_answer_sec';
+const ANSWER_SEC_OPTIONS = [60, 90, 120];
+const COMPRESSION_STEPS = [120, 90, 60];
+const PREP_SECONDS = 10;
+
+export function useSpeakingTimerTools({
+  apiKey,
+  selectedModel,
+  availableModels,
+  setFallbackNotice,
+  groqApiKey,
+  sttEngine = 'browser',
+  onOpenGroqKeyModal,
+  speakGermanText,
+  promptContext = '',
+  autoSpeakText = '',
+  onStartRecording,
+  onStopRecording,
+  onUseLatestTake,
+  onBeforeOpenCompression,
+  resetKey
+}) {
+  const [answerDurationSec, setAnswerDurationSec] = useState(() => {
+    try {
+      const saved = parseInt(localStorage.getItem(ANSWER_SEC_STORAGE_KEY) || '60', 10);
+      return ANSWER_SEC_OPTIONS.includes(saved) ? saved : 60;
+    } catch {
+      return 60;
+    }
+  });
+  const answerDurationSecRef = useRef(answerDurationSec);
+  const [timerPhase, setTimerPhase] = useState('idle'); // 'idle' | 'prep' | 'answering'
+  const [timerSec, setTimerSec] = useState(0);
+
+  const [compressionOpen, setCompressionOpen] = useState(false);
+  const [compressionStep, setCompressionStep] = useState(0);
+  const [compressionPhase, setCompressionPhase] = useState('ready'); // 'ready' | 'recording' | 'transcribing' | 'between' | 'done'
+  const [compressionSecLeft, setCompressionSecLeft] = useState(120);
+  const [compressionTakes, setCompressionTakes] = useState([]);
+  const [compressionReview, setCompressionReview] = useState(null);
+  const [isEvaluatingCompression, setIsEvaluatingCompression] = useState(false);
+  const [toolError, setToolError] = useState(null);
+
+  const pressureIntervalRef = useRef(null);
+  const compressionIntervalRef = useRef(null);
+  const compressionRecorderRef = useRef(null);
+  const compressionStreamRef = useRef(null);
+  const compressionChunksRef = useRef([]);
+  const compressionRecogRef = useRef(null);
+  const compressionStartTimeRef = useRef(0);
+  const compressionTranscriptRef = useRef('');
+
+  const onStartRef = useRef(onStartRecording);
+  const onStopRef = useRef(onStopRecording);
+  onStartRef.current = onStartRecording;
+  onStopRef.current = onStopRecording;
+
+  useEffect(() => {
+    answerDurationSecRef.current = answerDurationSec;
+    try {
+      localStorage.setItem(ANSWER_SEC_STORAGE_KEY, String(answerDurationSec));
+    } catch {}
+  }, [answerDurationSec]);
+
+  const clearPressureTimer = () => {
+    if (pressureIntervalRef.current) {
+      clearInterval(pressureIntervalRef.current);
+      pressureIntervalRef.current = null;
+    }
+    setTimerPhase('idle');
+    setTimerSec(0);
+  };
+
+  const clearCompressionRuntime = () => {
+    if (compressionIntervalRef.current) {
+      clearInterval(compressionIntervalRef.current);
+      compressionIntervalRef.current = null;
+    }
+    if (compressionRecogRef.current) {
+      try { compressionRecogRef.current.stop(); } catch {}
+      compressionRecogRef.current = null;
+    }
+    if (compressionRecorderRef.current && compressionRecorderRef.current.state !== 'inactive') {
+      try { compressionRecorderRef.current.stop(); } catch {}
+    }
+    if (compressionStreamRef.current) {
+      compressionStreamRef.current.getTracks().forEach(t => t.stop());
+      compressionStreamRef.current = null;
+    }
+  };
+
+  const resetCompressionDrill = () => {
+    clearCompressionRuntime();
+    setCompressionTakes(prev => {
+      prev.forEach(t => {
+        if (t?.audioUrl) {
+          try { URL.revokeObjectURL(t.audioUrl); } catch {}
+        }
+      });
+      return [];
+    });
+    setCompressionOpen(false);
+    setCompressionStep(0);
+    setCompressionPhase('ready');
+    setCompressionSecLeft(COMPRESSION_STEPS[0]);
+    setCompressionReview(null);
+    setIsEvaluatingCompression(false);
+    setToolError(null);
+  };
+
+  useEffect(() => {
+    clearPressureTimer();
+    resetCompressionDrill();
+  }, [resetKey]);
+
+  useEffect(() => {
+    return () => {
+      if (pressureIntervalRef.current) clearInterval(pressureIntervalRef.current);
+      clearCompressionRuntime();
+    };
+  }, []);
+
+  const beginAnswerCountdown = async () => {
+    if (pressureIntervalRef.current) {
+      clearInterval(pressureIntervalRef.current);
+      pressureIntervalRef.current = null;
+    }
+    const started = onStartRef.current ? await onStartRef.current() : false;
+    if (started === false) {
+      clearPressureTimer();
+      return;
+    }
+
+    const totalAnswerSec = answerDurationSecRef.current || 60;
+    setTimerPhase('answering');
+    setTimerSec(totalAnswerSec);
+    let rem = totalAnswerSec;
+    pressureIntervalRef.current = setInterval(() => {
+      rem -= 1;
+      setTimerSec(rem);
+      if (rem <= 0) {
+        clearPressureTimer();
+        if (onStopRef.current) onStopRef.current();
+      }
+    }, 1000);
+  };
+
+  const startPressureSimulation = () => {
+    clearPressureTimer();
+    setToolError(null);
+    if (onStopRef.current) onStopRef.current();
+    if (autoSpeakText && speakGermanText) {
+      speakGermanText(autoSpeakText);
+    }
+
+    setTimerPhase('prep');
+    setTimerSec(PREP_SECONDS);
+    let rem = PREP_SECONDS;
+    pressureIntervalRef.current = setInterval(() => {
+      rem -= 1;
+      setTimerSec(rem);
+      if (rem <= 0) {
+        beginAnswerCountdown();
+      }
+    }, 1000);
+  };
+
+  const cancelSimulation = () => {
+    clearPressureTimer();
+    if (onStopRef.current) onStopRef.current();
+  };
+
+  const handleOpenCompression = () => {
+    clearPressureTimer();
+    if (onStopRef.current) onStopRef.current();
+    resetCompressionDrill();
+    if (onBeforeOpenCompression) onBeforeOpenCompression();
+    setCompressionOpen(true);
+    setCompressionStep(0);
+    setCompressionPhase('ready');
+    setCompressionSecLeft(COMPRESSION_STEPS[0]);
+  };
+
+  const finishCompressionTakeEarly = () => {
+    if (compressionIntervalRef.current) {
+      clearInterval(compressionIntervalRef.current);
+      compressionIntervalRef.current = null;
+    }
+    if (compressionRecorderRef.current && compressionRecorderRef.current.state !== 'inactive') {
+      compressionRecorderRef.current.stop();
+    } else if (compressionRecogRef.current) {
+      try { compressionRecogRef.current.stop(); } catch {}
+    }
+  };
+
+  const startCompressionTake = async (stepIdx) => {
+    const targetSec = COMPRESSION_STEPS[stepIdx] || 60;
+    setToolError(null);
+    setCompressionStep(stepIdx);
+    setCompressionSecLeft(targetSec);
+    compressionTranscriptRef.current = '';
+
+    const finalizeTake = (transcriptText, recObj) => {
+      const stats = computeSpeechStats({
+        text: transcriptText,
+        recordings: recObj ? [recObj] : []
+      });
+      setCompressionTakes(prev => [
+        ...prev,
+        {
+          takeNumber: stepIdx + 1,
+          targetSec,
+          transcript: transcriptText,
+          stats,
+          recording: recObj || null,
+          audioUrl: recObj?.audioUrl || null
+        }
+      ]);
+      if (stepIdx >= COMPRESSION_STEPS.length - 1) {
+        setCompressionPhase('done');
+      } else {
+        setCompressionStep(stepIdx + 1);
+        setCompressionSecLeft(COMPRESSION_STEPS[stepIdx + 1]);
+        setCompressionPhase('between');
+      }
+    };
+
+    const startCountdown = () => {
+      let rem = targetSec;
+      compressionIntervalRef.current = setInterval(() => {
+        rem -= 1;
+        setCompressionSecLeft(rem);
+        if (rem <= 0) {
+          finishCompressionTakeEarly();
+        }
+      }, 1000);
+    };
+
+    if (sttEngine === 'whisper') {
+      if (!groqApiKey || !groqApiKey.trim()) {
+        setToolError('Please set your Groq API Key first (🔑 Groq button above) to use Whisper.');
+        if (onOpenGroqKeyModal) onOpenGroqKeyModal();
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        compressionStreamRef.current = stream;
+        const { mimeType } = getSupportedAudioMimeType();
+        const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        compressionRecorderRef.current = recorder;
+        compressionChunksRef.current = [];
+        compressionStartTimeRef.current = Date.now();
+
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) compressionChunksRef.current.push(e.data);
+        };
+
+        recorder.onstop = async () => {
+          if (compressionIntervalRef.current) {
+            clearInterval(compressionIntervalRef.current);
+            compressionIntervalRef.current = null;
+          }
+          if (compressionStreamRef.current) {
+            compressionStreamRef.current.getTracks().forEach(t => t.stop());
+            compressionStreamRef.current = null;
+          }
+          const blobType = recorder.mimeType || mimeType || 'audio/webm';
+          const audioBlob = new Blob(compressionChunksRef.current, { type: blobType });
+          compressionChunksRef.current = [];
+          if (audioBlob.size === 0) {
+            setCompressionPhase(stepIdx === 0 ? 'ready' : 'between');
+            return;
+          }
+
+          const elapsedSec = Math.max(0.5, (Date.now() - compressionStartTimeRef.current) / 1000);
+          setCompressionPhase('transcribing');
+          try {
+            const { text: transcript, duration, segments, words, audioAnalysis } = await transcribeWithGroqWhisper({
+              audioBlob,
+              apiKey: groqApiKey,
+              language: 'de'
+            });
+            const durationSec = typeof duration === 'number' && duration > 0 ? duration : elapsedSec;
+            const audioUrl = URL.createObjectURL(audioBlob);
+            finalizeTake((transcript || '').trim(), { durationSec, segments, words, audioAnalysis, audioUrl });
+          } catch (err) {
+            setToolError(`Whisper error: ${err.message}`);
+            setCompressionPhase(stepIdx === 0 ? 'ready' : 'between');
+          }
+        };
+
+        recorder.start(250);
+        setCompressionPhase('recording');
+        startCountdown();
+      } catch (err) {
+        setToolError(`Microphone access denied or unavailable: ${err.message}`);
+      }
+      return;
+    }
+
+    const SpeechRecognition = typeof window !== 'undefined'
+      ? (window.SpeechRecognition || window.webkitSpeechRecognition)
+      : null;
+    if (!SpeechRecognition) {
+      setToolError('Speech recognition is not supported in this browser. Try Chrome or switch to Whisper.');
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'de-DE';
+    recognition.interimResults = true;
+    recognition.continuous = true;
+    compressionStartTimeRef.current = Date.now();
+
+    recognition.onresult = (event) => {
+      let transcript = '';
+      for (let i = 0; i < event.results.length; i += 1) {
+        transcript += event.results[i][0].transcript;
+      }
+      compressionTranscriptRef.current = transcript.trim();
+    };
+    recognition.onerror = (e) => {
+      setToolError(`Mic error: ${e.error}`);
+    };
+    recognition.onend = () => {
+      if (compressionIntervalRef.current) {
+        clearInterval(compressionIntervalRef.current);
+        compressionIntervalRef.current = null;
+      }
+      const elapsedSec = Math.max(0.5, (Date.now() - compressionStartTimeRef.current) / 1000);
+      finalizeTake(compressionTranscriptRef.current, { durationSec: elapsedSec });
+    };
+
+    compressionRecogRef.current = recognition;
+    recognition.start();
+    setCompressionPhase('recording');
+    startCountdown();
+  };
+
+  const handleEvaluateCompression = async () => {
+    if (!apiKey || !apiKey.trim()) {
+      setToolError('Please set your Gemini API Key first.');
+      return;
+    }
+    if (compressionTakes.length < 2) return;
+
+    setToolError(null);
+    setIsEvaluatingCompression(true);
+
+    const takesText = compressionTakes.map(t =>
+      `Take ${t.takeNumber} (Target ${t.targetSec}s | Actual ${formatRecordingDuration(t.stats?.totalDurationSec || 0)} | ${t.stats?.wpm || 0} WPM | Net ${t.stats?.netWpm || 0} WPM | Active ${t.stats?.speakingRatioPct ?? 100}%):\n"${t.transcript || '(empty)'}"`
+    ).join('\n\n');
+
+    const promptText = `${promptContext ? `Prompt / Context:\n"${promptContext}"\n\n` : ''}The candidate performed a 120s -> 90s -> 60s Compression Drill (telling the same message in tighter time windows):
+
+${takesText}
+
+Compare how the candidate's German fluency, conciseness, and core message evolved across the takes.
+Return ONLY valid JSON:
+{
+  "messageRetention": "<Did they keep the core message and details when compressing to 60s?>",
+  "fluencyProgress": "<How pace, pauses, or automatic phrasing improved across takes>",
+  "remainingBottlenecks": ["<1-2 specific German phrasing bottlenecks that still slowed them down>"],
+  "upgraded60sVersion": "<A crisp, natural 60-second German version (~110-130 words) preserving the key details>"
+}`;
+
+    try {
+      const { parsedJson, text: rawText } = await queryGemini({
+        apiKey,
+        preferredModel: selectedModel,
+        availableModels,
+        prompt: promptText,
+        systemInstruction: 'You are a German speaking & interview coach evaluating a 120s->90s->60s fluency compression drill. Return ONLY valid JSON.',
+        jsonMode: true,
+        onFallback: ({ failedModel, nextModel }) => {
+          if (setFallbackNotice) setFallbackNotice(`Model ${failedModel} overloaded. Trying ${nextModel}...`);
+        }
+      });
+
+      let review = parsedJson;
+      if (!review && rawText) {
+        review = JSON.parse(rawText);
+      }
+      setCompressionReview(review);
+    } catch (err) {
+      setToolError(err.message || 'Could not evaluate compression drill.');
+    } finally {
+      setIsEvaluatingCompression(false);
+    }
+  };
+
+  const handleUseLatestTake = () => {
+    const latest = compressionTakes[compressionTakes.length - 1];
+    if (!latest || !onUseLatestTake) return;
+    onUseLatestTake(latest);
+  };
+
+  return {
+    answerDurationSec,
+    setAnswerDurationSec,
+    timerPhase,
+    timerSec,
+    startPressureSimulation,
+    beginAnswerCountdown,
+    cancelSimulation,
+    clearPressureTimer,
+    compressionOpen,
+    compressionStep,
+    compressionPhase,
+    compressionSecLeft,
+    compressionTakes,
+    compressionReview,
+    isEvaluatingCompression,
+    toolError,
+    setToolError,
+    handleOpenCompression,
+    startCompressionTake,
+    finishCompressionTakeEarly,
+    resetCompressionDrill,
+    handleEvaluateCompression,
+    handleUseLatestTake
+  };
+}
+
+export function TimerToolButtons({ tools }) {
+  const {
+    answerDurationSec,
+    setAnswerDurationSec,
+    timerPhase,
+    timerSec,
+    startPressureSimulation,
+    beginAnswerCountdown,
+    cancelSimulation,
+    compressionOpen,
+    handleOpenCompression,
+    resetCompressionDrill
+  } = tools;
+
+  if (timerPhase !== 'idle') {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+        <span style={{
+          padding: '6px 11px',
+          borderRadius: '9px',
+          fontSize: '12px',
+          fontWeight: '800',
+          fontVariantNumeric: 'tabular-nums',
+          background: timerPhase === 'prep' ? 'rgba(245, 158, 11, 0.22)' : (timerSec <= 10 ? 'rgba(239, 68, 68, 0.28)' : 'rgba(16, 185, 129, 0.22)'),
+          border: timerPhase === 'prep' ? '1px solid rgba(245, 158, 11, 0.5)' : (timerSec <= 10 ? '1px solid rgba(239, 68, 68, 0.55)' : '1px solid rgba(16, 185, 129, 0.5)'),
+          color: timerPhase === 'prep' ? '#fcd34d' : (timerSec <= 10 ? '#fca5a5' : '#6ee7b7')
+        }}>
+          {timerPhase === 'prep' ? `🧠 Prep: ${timerSec}s` : `🎙️ Answer: ${timerSec}s`}
+        </span>
+        {timerPhase === 'prep' && (
+          <button
+            type="button"
+            onClick={beginAnswerCountdown}
+            style={{ padding: '6px 10px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.22)', border: '1px solid rgba(16, 185, 129, 0.45)', color: '#6ee7b7', fontSize: '11.5px', fontWeight: '700', cursor: 'pointer' }}
+          >
+            Record Now ➔
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={cancelSimulation}
+          style={{ padding: '6px 9px', borderRadius: '8px', background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: '11.5px', cursor: 'pointer' }}
+        >
+          Cancel
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+      <button
+        type="button"
+        onClick={startPressureSimulation}
+        style={{ padding: '6px 10px', borderRadius: '9px', background: 'rgba(239, 68, 68, 0.16)', border: '1px solid rgba(239, 68, 68, 0.45)', color: '#fca5a5', fontSize: '11.5px', fontWeight: '700', cursor: 'pointer' }}
+        title={`10s prep countdown, then auto-record for ${answerDurationSec}s`}
+      >
+        ⏱️ Simulate ({answerDurationSec}s)
+      </button>
+      {ANSWER_SEC_OPTIONS.map(sec => (
+        <button
+          key={sec}
+          type="button"
+          onClick={() => setAnswerDurationSec(sec)}
+          style={{
+            padding: '5px 7px',
+            borderRadius: '8px',
+            fontSize: '11px',
+            fontWeight: answerDurationSec === sec ? '800' : '600',
+            background: answerDurationSec === sec ? 'rgba(239, 68, 68, 0.25)' : 'rgba(255,255,255,0.05)',
+            border: answerDurationSec === sec ? '1px solid rgba(239, 68, 68, 0.55)' : '1px solid rgba(255,255,255,0.1)',
+            color: answerDurationSec === sec ? '#fff' : 'var(--text-secondary)',
+            cursor: 'pointer'
+          }}
+          title={`Set simulate timer to ${sec} seconds`}
+        >
+          {sec}s
+        </button>
+      ))}
+      <button
+        type="button"
+        onClick={() => (compressionOpen ? resetCompressionDrill() : handleOpenCompression())}
+        style={{
+          padding: '6px 10px',
+          borderRadius: '9px',
+          background: compressionOpen ? 'rgba(249, 115, 22, 0.28)' : 'rgba(249, 115, 22, 0.14)',
+          border: compressionOpen ? '1px solid rgba(249, 115, 22, 0.6)' : '1px solid rgba(249, 115, 22, 0.4)',
+          color: '#fdba74',
+          fontSize: '11.5px',
+          fontWeight: '700',
+          cursor: 'pointer'
+        }}
+        title="Optional 120s → 90s → 60s Compression Drill (notes away!)"
+      >
+        🔥 120→90→60s
+      </button>
+    </div>
+  );
+}
+
+export function CompressionDrillPanel({ tools, speakGermanText }) {
+  const {
+    compressionOpen,
+    compressionStep,
+    compressionPhase,
+    compressionSecLeft,
+    compressionTakes,
+    compressionReview,
+    isEvaluatingCompression,
+    toolError,
+    setToolError,
+    startCompressionTake,
+    finishCompressionTakeEarly,
+    resetCompressionDrill,
+    handleEvaluateCompression,
+    handleUseLatestTake
+  } = tools;
+
+  if (!compressionOpen) return null;
+
+  return (
+    <div style={{ padding: '16px', borderRadius: '12px', background: 'rgba(249, 115, 22, 0.08)', border: '1px solid rgba(249, 115, 22, 0.35)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+        <div>
+          <div style={{ fontSize: '14px', fontWeight: '800', color: '#fdba74' }}>
+            🔥 120s → 90s → 60s Compression Drill <span style={{ fontSize: '11.5px', fontWeight: '500', color: 'var(--text-secondary)' }}>(Optional · Notes Away)</span>
+          </div>
+          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+            Speak the same answer 3 times back-to-back in tighter windows to build automatic muscle memory.
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={resetCompressionDrill}
+          style={{ padding: '5px 10px', borderRadius: '8px', background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', fontSize: '11.5px', cursor: 'pointer' }}
+        >
+          ✕ Exit Drill
+        </button>
+      </div>
+
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        {COMPRESSION_STEPS.map((sec, idx) => {
+          const isDone = compressionTakes.some(t => t.takeNumber === idx + 1);
+          const isCurrent = compressionPhase !== 'done' && compressionStep === idx;
+          return (
+            <div
+              key={sec}
+              style={{
+                padding: '5px 12px',
+                borderRadius: '999px',
+                fontSize: '12px',
+                fontWeight: '700',
+                background: isDone ? 'rgba(16, 185, 129, 0.2)' : (isCurrent ? 'rgba(249, 115, 22, 0.25)' : 'rgba(255,255,255,0.05)'),
+                border: isDone ? '1px solid rgba(16, 185, 129, 0.45)' : (isCurrent ? '1px solid rgba(249, 115, 22, 0.55)' : '1px solid rgba(255,255,255,0.1)'),
+                color: isDone ? '#6ee7b7' : (isCurrent ? '#fed7aa' : 'var(--text-muted)')
+              }}
+            >
+              {isDone ? '✅' : `${idx + 1}.`} Take {idx + 1} ({sec}s)
+            </div>
+          );
+        })}
+      </div>
+
+      {compressionPhase !== 'done' && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          {(compressionPhase === 'ready' || compressionPhase === 'between') && (
+            <button
+              type="button"
+              onClick={() => startCompressionTake(compressionStep)}
+              style={{ padding: '9px 16px', borderRadius: '9px', background: 'linear-gradient(135deg, #f97316, #ef4444)', border: 'none', color: '#fff', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}
+            >
+              🎙️ Start Take {compressionStep + 1} ({COMPRESSION_STEPS[compressionStep]}s)
+            </button>
+          )}
+          {compressionPhase === 'recording' && (
+            <>
+              <span style={{ padding: '7px 12px', borderRadius: '9px', background: 'rgba(239, 68, 68, 0.25)', border: '1px solid rgba(239, 68, 68, 0.55)', color: '#fca5a5', fontSize: '13px', fontWeight: '800', fontVariantNumeric: 'tabular-nums' }}>
+                🎙️ Take {compressionStep + 1}: {compressionSecLeft}s left
+              </span>
+              <button
+                type="button"
+                onClick={finishCompressionTakeEarly}
+                style={{ padding: '8px 14px', borderRadius: '9px', background: 'rgba(16, 185, 129, 0.22)', border: '1px solid rgba(16, 185, 129, 0.5)', color: '#6ee7b7', fontSize: '12.5px', fontWeight: '700', cursor: 'pointer' }}
+              >
+                ⏹ Finish Take Early
+              </button>
+            </>
+          )}
+          {compressionPhase === 'transcribing' && (
+            <span style={{ fontSize: '13px', color: '#fde68a', fontWeight: '700' }}>
+              ⏳ Transcribing &amp; analyzing audio...
+            </span>
+          )}
+        </div>
+      )}
+
+      {toolError && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.14)', border: '1px solid rgba(239, 68, 68, 0.4)', color: '#fca5a5', fontSize: '12px' }}>
+          <span>{toolError}</span>
+          <button type="button" onClick={() => setToolError(null)} style={{ background: 'none', border: 'none', color: '#fca5a5', cursor: 'pointer' }}>✕</button>
+        </div>
+      )}
+
+      {compressionTakes.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {compressionTakes.length >= 2 && (
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '12px' }}>
+              {(() => {
+                const first = compressionTakes[0];
+                const latest = compressionTakes[compressionTakes.length - 1];
+                const wpmDelta = (latest.stats?.wpm || 0) - (first.stats?.wpm || 0);
+                const activeDelta = (latest.stats?.speakingRatioPct ?? 100) - (first.stats?.speakingRatioPct ?? 100);
+                return (
+                  <>
+                    <span style={{ padding: '3px 9px', borderRadius: '999px', background: 'rgba(16, 185, 129, 0.16)', color: '#6ee7b7', fontWeight: '700' }}>
+                      📈 Pace Δ: {wpmDelta >= 0 ? `+${wpmDelta}` : wpmDelta} WPM
+                    </span>
+                    <span style={{ padding: '3px 9px', borderRadius: '999px', background: 'rgba(59, 130, 246, 0.16)', color: '#93c5fd', fontWeight: '700' }}>
+                      ⏱️ Active Speaking Δ: {activeDelta >= 0 ? `+${activeDelta}%` : `${activeDelta}%`}
+                    </span>
+                  </>
+                );
+              })()}
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '8px' }}>
+            {compressionTakes.map(t => (
+              <div key={t.takeNumber} style={{ padding: '10px', borderRadius: '9px', background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'column', gap: '5px', fontSize: '12px' }}>
+                <div style={{ fontWeight: '800', color: '#fdba74' }}>
+                  Take {t.takeNumber} ({t.targetSec}s target)
+                </div>
+                <div style={{ color: '#fff' }}>
+                  🎙️ {formatRecordingDuration(t.stats?.totalDurationSec || 0)} · ⚡ {t.stats?.wpm || 0} WPM ({t.stats?.netWpm || 0} net)
+                </div>
+                <div style={{ color: 'var(--text-secondary)' }}>
+                  {t.stats?.hasAudio ? `${t.stats.speakingRatioPct}% active · ${t.stats.pauseSec}s pauses · ` : ''}{t.stats?.wordCount || 0}w · {t.stats?.fillerCount || 0} fillers
+                </div>
+                {t.audioUrl && (
+                  <audio controls src={t.audioUrl} style={{ height: '28px', width: '100%' }} />
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {compressionTakes.length >= 2 && (
+              <button
+                type="button"
+                onClick={handleEvaluateCompression}
+                disabled={isEvaluatingCompression}
+                style={{ padding: '8px 14px', borderRadius: '9px', background: 'linear-gradient(135deg, #f97316, #8b5cf6)', border: 'none', color: '#fff', fontSize: '12.5px', fontWeight: '700', cursor: 'pointer', opacity: isEvaluatingCompression ? 0.6 : 1 }}
+              >
+                {isEvaluatingCompression ? '⏳ Comparing Takes...' : '✨ Compare Takes with Gemini'}
+              </button>
+            )}
+            {compressionTakes[compressionTakes.length - 1]?.transcript && (
+              <button
+                type="button"
+                onClick={handleUseLatestTake}
+                style={{ padding: '8px 12px', borderRadius: '9px', background: 'rgba(59, 130, 246, 0.2)', border: '1px solid rgba(59, 130, 246, 0.45)', color: '#93c5fd', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+              >
+                Use Latest Take as Answer ➔
+              </button>
+            )}
+          </div>
+
+          {compressionReview && (
+            <div style={{ padding: '12px', borderRadius: '10px', background: 'rgba(15, 23, 42, 0.75)', border: '1px solid rgba(249, 115, 22, 0.35)', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12.5px' }}>
+              <div><strong style={{ color: '#6ee7b7' }}>🎯 Message Retention:</strong> <span style={{ color: '#e2e8f0' }}>{compressionReview.messageRetention}</span></div>
+              <div><strong style={{ color: '#93c5fd' }}>⚡ Fluency Progress:</strong> <span style={{ color: '#e2e8f0' }}>{compressionReview.fluencyProgress}</span></div>
+              {Array.isArray(compressionReview.remainingBottlenecks) && compressionReview.remainingBottlenecks.length > 0 && (
+                <div>
+                  <strong style={{ color: '#fcd34d' }}>🔧 Remaining Bottlenecks:</strong>
+                  <ul style={{ margin: '3px 0 0', paddingLeft: '18px', color: '#e2e8f0' }}>
+                    {compressionReview.remainingBottlenecks.map((b, i) => <li key={i}>{b}</li>)}
+                  </ul>
+                </div>
+              )}
+              {compressionReview.upgraded60sVersion && (
+                <div style={{ padding: '8px 10px', borderRadius: '8px', background: 'rgba(59, 130, 246, 0.12)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                    <strong style={{ color: '#93c5fd' }}>🗣️ Crisp 60s Benchmark Version:</strong>
+                    {speakGermanText && (
+                      <button
+                        type="button"
+                        onClick={() => speakGermanText(compressionReview.upgraded60sVersion)}
+                        style={{ padding: '2px 8px', borderRadius: '6px', background: 'rgba(59, 130, 246, 0.25)', border: 'none', color: '#fff', fontSize: '11px', cursor: 'pointer' }}
+                      >
+                        🔊 Listen
+                      </button>
+                    )}
+                  </div>
+                  <div style={{ color: '#fff', lineHeight: 1.45 }}>{compressionReview.upgraded60sVersion}</div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -7,6 +7,11 @@ import {
   computeSpeechStats,
   formatRecordingDuration
 } from '../utils/groqWhisper';
+import {
+  useSpeakingTimerTools,
+  TimerToolButtons,
+  CompressionDrillPanel
+} from './SpeakingTimerTools';
 
 const PRESET_SITUATIONS = [
   {
@@ -529,6 +534,43 @@ export default function FluencyPractice({
       window.speechSynthesis.speak(utterance);
     }
   };
+
+  const fluencyTimerTools = useSpeakingTimerTools({
+    apiKey,
+    selectedModel,
+    availableModels,
+    setFallbackNotice,
+    groqApiKey,
+    sttEngine,
+    onOpenGroqKeyModal,
+    speakGermanText: speakGerman,
+    promptContext: currentScenario?.englishParagraph || '',
+    resetKey: currentScenario?.scenarioTitle,
+    onStartRecording: async () => {
+      if (sttEngine === 'whisper') {
+        if (!isWhisperRecording) await toggleWhisperRecording();
+        return true;
+      }
+      if (!recognitionRef.current) return false;
+      if (!isListening) {
+        sessionBaseTextRef.current = userTranslation ? userTranslation.trim() : '';
+        recognitionRef.current.start();
+      }
+      return true;
+    },
+    onStopRecording: () => {
+      if (isWhisperRecording && mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try { mediaRecorderRef.current.stop(); } catch {}
+      }
+      if (isListening && recognitionRef.current) {
+        try { recognitionRef.current.stop(); } catch {}
+      }
+    },
+    onUseLatestTake: (latest) => {
+      if (latest?.transcript) setUserTranslation(latest.transcript);
+      if (latest?.recording) setFluencyRecordings([latest.recording]);
+    }
+  });
 
   // Generate a new 4-5 sentence conversational English paragraph
   const handleGenerateScenario = async (targetSituationOverride = null) => {
@@ -1502,7 +1544,7 @@ Output raw JSON only.`;
                   </span>
                 </label>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                   {/* Microphone Dictation Button */}
                   <button
                     type="button"
@@ -1537,6 +1579,8 @@ Output raw JSON only.`;
                             : (sttEngine === 'whisper' && groqApiKey ? 'Dictate (Whisper)' : 'Dictate German')}
                     </span>
                   </button>
+
+                  <TimerToolButtons tools={fluencyTimerTools} />
 
                   {userTranslation && (
                     <button
@@ -1578,6 +1622,8 @@ Output raw JSON only.`;
                   )}
                 </div>
               )}
+
+              <CompressionDrillPanel tools={fluencyTimerTools} speakGermanText={speakGerman} />
 
               {/* Translation Textarea */}
               <textarea

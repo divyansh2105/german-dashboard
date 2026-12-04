@@ -10,6 +10,11 @@ import {
 } from '../utils/groqWhisper';
 import FluencyPractice from './FluencyPractice';
 import InterviewInformalTalk from './InterviewInformalTalk';
+import {
+  useSpeakingTimerTools,
+  TimerToolButtons,
+  CompressionDrillPanel
+} from './SpeakingTimerTools';
 
 const TOPIC_HELPERS = [
   {
@@ -542,6 +547,46 @@ export default function SpeakingPractice() {
       }
     }
   };
+
+  const convTimerTools = useSpeakingTimerTools({
+    apiKey,
+    selectedModel,
+    availableModels,
+    setFallbackNotice,
+    groqApiKey,
+    sttEngine,
+    onOpenGroqKeyModal: () => {
+      setTempGroqKey(groqApiKey || '');
+      setShowGroqKeyModal(true);
+    },
+    speakGermanText,
+    promptContext: [...messages].reverse().find(m => m.sender === 'ai')?.text || '',
+    resetKey: messages.length,
+    onStartRecording: async () => {
+      if (sttEngine === 'whisper') {
+        if (!isWhisperRecording) await toggleWhisperRecording();
+        return true;
+      }
+      if (!recognitionRef.current) return false;
+      if (!isListening) {
+        sessionBaseTextRef.current = userInput ? userInput.trim() : '';
+        recognitionRef.current.start();
+      }
+      return true;
+    },
+    onStopRecording: () => {
+      if (isWhisperRecording && mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try { mediaRecorderRef.current.stop(); } catch {}
+      }
+      if (isListening && recognitionRef.current) {
+        try { recognitionRef.current.stop(); } catch {}
+      }
+    },
+    onUseLatestTake: (latest) => {
+      if (latest?.transcript) setUserInput(latest.transcript);
+      if (latest?.recording) setParagraphRecordings([latest.recording]);
+    }
+  });
 
   // Conversation handler
   const handleSendMessage = async (e) => {
@@ -1204,6 +1249,12 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
                 )}
               </div>
             )}
+
+            <CompressionDrillPanel tools={convTimerTools} speakGermanText={speakGermanText} />
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '6px' }}>
+              <TimerToolButtons tools={convTimerTools} />
+            </div>
 
             {/* Input box section */}
             <form onSubmit={handleSendMessage} style={{ display: 'flex', gap: '10px', alignItems: 'flex-end' }}>
