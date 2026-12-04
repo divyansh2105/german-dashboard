@@ -4,7 +4,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "there are ... inside / included in it",
     "category": "chunks",
     "primaryCategory": "Da-/Wo- & Clause Connectors",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Nimm die Tasche mit, da sind drin meine Schlüssel und mein Ausweis.",
@@ -43,7 +43,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "that's my point / that's what matters to me",
     "category": "chunks",
     "primaryCategory": "Da-/Wo- & Clause Connectors",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Genau darum geht es mir bei dieser Entscheidung.",
@@ -56,7 +56,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "there's something to that / you have a point",
     "category": "chunks",
     "primaryCategory": "Da-/Wo- & Clause Connectors",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Da ist was dran, wir sollten früher losfahren.",
@@ -69,7 +69,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "count me in / I'm in",
     "category": "chunks",
     "primaryCategory": "Da-/Wo- & Clause Connectors",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ihr geht heute Abend ins Kino? Da bin ich dabei!",
@@ -82,7 +82,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "nothing can be done about it",
     "category": "chunks",
     "primaryCategory": "Da-/Wo- & Clause Connectors",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Der Zug fällt leider aus, da kann man nichts machen.",
@@ -95,7 +95,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "that reminds me / speaking of which",
     "category": "chunks",
     "primaryCategory": "Da-/Wo- & Clause Connectors",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Dabei fällt mir ein, ich muss noch Milch kaufen.",
@@ -134,7 +134,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "I don't mind / I have nothing against it",
     "category": "chunks",
     "primaryCategory": "Da-/Wo- & Clause Connectors",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Wir können gerne draußen sitzen, ich habe nichts dagegen.",
@@ -173,7 +173,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "I'm looking forward to that",
     "category": "chunks",
     "primaryCategory": "Da-/Wo- & Clause Connectors",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Wir sehen uns am Freitag – darauf freue ich mich sehr!",
@@ -199,7 +199,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "I didn't think of that",
     "category": "chunks",
     "primaryCategory": "Da-/Wo- & Clause Connectors",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Oh, stimmt, daran habe ich überhaupt nicht gedacht!",
@@ -238,7 +238,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "as far as that's concerned",
     "category": "chunks",
     "primaryCategory": "Da-/Wo- & Clause Connectors",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Was das angeht, bin ich ganz deiner Meinung.",
@@ -290,7 +290,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "if I'm being honest",
     "category": "chunks",
     "primaryCategory": "Thinking-Time & Fluency Softeners",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Wenn ich ehrlich bin, brauche ich heute eine Pause.",
@@ -316,7 +316,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "as far as I know",
     "category": "chunks",
     "primaryCategory": "Thinking-Time & Fluency Softeners",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Soweit ich weiß, hat die Apotheke bis 19 Uhr geöffnet.",
@@ -368,7 +368,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "actually yes / pretty much",
     "category": "chunks",
     "primaryCategory": "Thinking-Time & Fluency Softeners",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Bist du mit dem Projekt fertig? – Eigentlich schon, nur ein Detail fehlt.",
@@ -381,7 +381,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "not really / actually no",
     "category": "chunks",
     "primaryCategory": "Thinking-Time & Fluency Softeners",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Hast du heute Abend schon etwas vor? – Eigentlich nicht.",
@@ -420,7 +420,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "what's it called again",
     "category": "chunks",
     "primaryCategory": "Thinking-Time & Fluency Softeners",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Wir brauchen dieses Teil – wie heißt das noch mal auf Deutsch?",
@@ -485,7 +485,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "no way / definitely not",
     "category": "chunks",
     "primaryCategory": "Thinking-Time & Fluency Softeners",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Bei diesem Regen fahre ich auf keinen Fall Fahrrad.",
@@ -498,7 +498,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "among other things",
     "category": "chunks",
     "primaryCategory": "Thinking-Time & Fluency Softeners",
-    "priority": 5,
+    "priority": 4,
     "examples": [
       {
         "de": "Wir haben unter anderem über die neuen Arbeitszeiten gesprochen.",
@@ -524,7 +524,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "I agree with you there",
     "category": "chunks",
     "primaryCategory": "Opinions & Polite Disagreement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Da stimme ich dir zu, das war wirklich nicht fair.",
@@ -537,7 +537,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "I see it the exact same way",
     "category": "chunks",
     "primaryCategory": "Opinions & Polite Disagreement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Das sehe ich genauso, Gesundheit geht vor.",
@@ -550,7 +550,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "I see that differently",
     "category": "chunks",
     "primaryCategory": "Opinions & Polite Disagreement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Das sehe ich ehrlich gesagt etwas anders als du.",
@@ -563,7 +563,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "you're right about that",
     "category": "chunks",
     "primaryCategory": "Opinions & Polite Disagreement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ja, da hast du recht, wir sollten vorher anrufen.",
@@ -576,7 +576,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "I'm not sure",
     "category": "chunks",
     "primaryCategory": "Opinions & Polite Disagreement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich bin mir nicht sicher, ob der Laden noch offen hat.",
@@ -615,7 +615,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "that doesn't make sense",
     "category": "chunks",
     "primaryCategory": "Opinions & Polite Disagreement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "So spät noch Kaffee zu trinken macht doch keinen Sinn.",
@@ -628,7 +628,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "that makes sense",
     "category": "chunks",
     "primaryCategory": "Opinions & Polite Disagreement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ah, jetzt verstehe ich es – das ergibt absolut Sinn.",
@@ -641,7 +641,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "I think that's a shame",
     "category": "chunks",
     "primaryCategory": "Opinions & Polite Disagreement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Du kannst nicht kommen? Das finde ich wirklich schade.",
@@ -693,7 +693,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "no idea",
     "category": "chunks",
     "primaryCategory": "Opinions & Polite Disagreement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Wann fährt der nächste Bus? – Keine Ahnung, schau mal auf die App.",
@@ -706,7 +706,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "that doesn't matter",
     "category": "chunks",
     "primaryCategory": "Opinions & Polite Disagreement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ob Montag oder Dienstag, das spielt für mich keine Rolle.",
@@ -771,7 +771,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "it's definitely worth it",
     "category": "chunks",
     "primaryCategory": "Opinions & Polite Disagreement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Der Kurs ist anstrengend, aber es lohnt sich auf jeden Fall.",
@@ -784,7 +784,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "would you feel like",
     "category": "chunks",
     "primaryCategory": "Requests, Suggestions & Socializing",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Hättest du morgen Lust auf einen Kaffee nach der Arbeit?",
@@ -797,7 +797,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "how about",
     "category": "chunks",
     "primaryCategory": "Requests, Suggestions & Socializing",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Wie wäre es mit einem Spaziergang am Fluss?",
@@ -810,7 +810,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "could we reschedule that",
     "category": "chunks",
     "primaryCategory": "Requests, Suggestions & Socializing",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Mir ist etwas dazwischengekommen – könnten wir das auf morgen verschieben?",
@@ -823,7 +823,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "something came up for me",
     "category": "chunks",
     "primaryCategory": "Requests, Suggestions & Socializing",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Tut mir leid, mir ist kurzfristig etwas dazwischengekommen.",
@@ -836,7 +836,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "do you mind if",
     "category": "chunks",
     "primaryCategory": "Requests, Suggestions & Socializing",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Macht es dir etwas aus, wenn ich das Fenster öffne?",
@@ -875,7 +875,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "I'll let you know",
     "category": "chunks",
     "primaryCategory": "Requests, Suggestions & Socializing",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Sobald ich mehr weiß, sage ich dir sofort Bescheid.",
@@ -888,7 +888,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "just let me know",
     "category": "chunks",
     "primaryCategory": "Requests, Suggestions & Socializing",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Gib mir einfach Bescheid, wenn du am Bahnhof bist.",
@@ -914,7 +914,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "does it work for you on",
     "category": "chunks",
     "primaryCategory": "Requests, Suggestions & Socializing",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Passt es dir am Donnerstag um 15 Uhr?",
@@ -927,7 +927,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "that works well for me",
     "category": "chunks",
     "primaryCategory": "Requests, Suggestions & Socializing",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ja, 18 Uhr passt mir sehr gut.",
@@ -940,7 +940,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "unfortunately that doesn't work for me",
     "category": "chunks",
     "primaryCategory": "Requests, Suggestions & Socializing",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Dienstag passt mir leider nicht, da habe ich einen Arzttermin.",
@@ -953,7 +953,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "I'll get back to you",
     "category": "chunks",
     "primaryCategory": "Requests, Suggestions & Socializing",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich schaue in meinen Kalender und melde mich später bei dir.",
@@ -979,7 +979,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "don't worry",
     "category": "chunks",
     "primaryCategory": "Requests, Suggestions & Socializing",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Mach dir keine Sorgen, wir schaffen das rechtzeitig.",
@@ -1057,7 +1057,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to keep someone updated",
     "category": "chunks",
     "primaryCategory": "Work, Meetings & Office Life",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich halte dich über den Stand des Projekts auf dem Laufenden.",
@@ -1070,7 +1070,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to give feedback / reply",
     "category": "chunks",
     "primaryCategory": "Work, Meetings & Office Life",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Könnten Sie mir bis Freitag eine kurze Rückmeldung geben?",
@@ -1109,7 +1109,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to schedule an appointment",
     "category": "chunks",
     "primaryCategory": "Work, Meetings & Office Life",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich möchte gern einen Termin für nächste Woche vereinbaren.",
@@ -1135,7 +1135,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to clear up a misunderstanding",
     "category": "chunks",
     "primaryCategory": "Work, Meetings & Office Life",
-    "priority": 5,
+    "priority": 4,
     "examples": [
       {
         "de": "Lass uns kurz telefonieren, um das Missverständnis zu klären.",
@@ -1148,7 +1148,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to take responsibility",
     "category": "chunks",
     "primaryCategory": "Work, Meetings & Office Life",
-    "priority": 5,
+    "priority": 4,
     "examples": [
       {
         "de": "In der neuen Rolle muss ich mehr Verantwortung übernehmen.",
@@ -1161,7 +1161,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to have a lot to do / be very busy",
     "category": "chunks",
     "primaryCategory": "Work, Meetings & Office Life",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Im Moment habe ich im Büro extrem viel zu tun.",
@@ -1187,7 +1187,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to call it a day / finish work",
     "category": "chunks",
     "primaryCategory": "Work, Meetings & Office Life",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich schicke noch diese E-Mail ab und dann mache ich Feierabend.",
@@ -1291,7 +1291,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to take time for",
     "category": "chunks",
     "primaryCategory": "Work, Meetings & Office Life",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Danke, dass Sie sich heute Zeit für das Gespräch nehmen.",
@@ -1304,7 +1304,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "every now and then",
     "category": "chunks",
     "primaryCategory": "Time, Frequency & Sequence",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich gehe ab und zu am Abend noch joggen.",
@@ -1343,7 +1343,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "lately / recently",
     "category": "chunks",
     "primaryCategory": "Time, Frequency & Sequence",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "In letzter Zeit habe ich ziemlich wenig geschlafen.",
@@ -1356,7 +1356,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "recently / a short while ago",
     "category": "chunks",
     "primaryCategory": "Time, Frequency & Sequence",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich bin erst vor Kurzem nach Berlin umgezogen.",
@@ -1369,7 +1369,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "in the meantime",
     "category": "chunks",
     "primaryCategory": "Time, Frequency & Sequence",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich mache Kaffee – kannst du in der Zwischenzeit den Tisch decken?",
@@ -1382,7 +1382,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "from the very beginning",
     "category": "chunks",
     "primaryCategory": "Time, Frequency & Sequence",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Von Anfang an hatte ich ein gutes Gefühl bei dieser Wohnung.",
@@ -1395,7 +1395,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "so far / until now",
     "category": "chunks",
     "primaryCategory": "Time, Frequency & Sequence",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Bis jetzt habe ich noch keine Antwort erhalten.",
@@ -1408,7 +1408,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "as soon as possible",
     "category": "chunks",
     "primaryCategory": "Time, Frequency & Sequence",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Bitte schick mir die Unterlagen so schnell wie möglich.",
@@ -1434,7 +1434,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "at the moment / right now",
     "category": "chunks",
     "primaryCategory": "Time, Frequency & Sequence",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Im Moment passt es mir leider überhaupt nicht.",
@@ -1551,7 +1551,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "just in time",
     "category": "chunks",
     "primaryCategory": "Time, Frequency & Sequence",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Wir sind gerade rechtzeitig am Bahnsteig angekommen.",
@@ -1564,7 +1564,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "very close by / right nearby",
     "category": "chunks",
     "primaryCategory": "Location & Movement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Es gibt eine gute Bäckerei ganz in der Nähe von meiner Wohnung.",
@@ -1577,7 +1577,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "on the way to",
     "category": "chunks",
     "primaryCategory": "Location & Movement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich bin gerade auf dem Weg nach Hause.",
@@ -1590,7 +1590,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "around the corner",
     "category": "chunks",
     "primaryCategory": "Location & Movement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Der Supermarkt ist direkt hier um die Ecke.",
@@ -1642,7 +1642,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to be stuck in traffic",
     "category": "chunks",
     "primaryCategory": "Location & Movement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Tut mir leid, ich stehe seit zwanzig Minuten im Stau.",
@@ -1655,7 +1655,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to miss the train",
     "category": "chunks",
     "primaryCategory": "Location & Movement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich bin zu spät aufgestanden und habe meinen Zug verpasst.",
@@ -1681,7 +1681,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to walk / go on foot",
     "category": "chunks",
     "primaryCategory": "Location & Movement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Bei schönem Wetter gehe ich morgens gern zu Fuß zur Arbeit.",
@@ -1694,7 +1694,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to be out and about / on the road",
     "category": "chunks",
     "primaryCategory": "Location & Movement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich bin heute den ganzen Tag in der Stadt unterwegs.",
@@ -1746,7 +1746,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to come home",
     "category": "chunks",
     "primaryCategory": "Location & Movement",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich bin erst um 21 Uhr nach Hause gekommen.",
@@ -1824,7 +1824,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to feel comfortable / at ease",
     "category": "chunks",
     "primaryCategory": "Feelings, Health & Daily Life",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich fühle mich in meiner neuen Abteilung richtig wohl.",
@@ -1837,7 +1837,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to be in a good mood",
     "category": "chunks",
     "primaryCategory": "Feelings, Health & Daily Life",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Bei so viel Sonnenschein habe ich sofort gute Laune.",
@@ -1863,7 +1863,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "I'm feeling better",
     "category": "chunks",
     "primaryCategory": "Feelings, Health & Daily Life",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Danke der Nachfrage, mir geht es heute schon viel besser.",
@@ -1876,7 +1876,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to have caught a cold",
     "category": "chunks",
     "primaryCategory": "Feelings, Health & Daily Life",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich glaube, ich habe mich gestern draußen erkältet.",
@@ -1902,7 +1902,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to need to rest",
     "category": "chunks",
     "primaryCategory": "Feelings, Health & Daily Life",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Der Arzt hat gesagt, dass ich mich ein paar Tage ausruhen muss.",
@@ -1915,7 +1915,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to be stressed about",
     "category": "chunks",
     "primaryCategory": "Feelings, Health & Daily Life",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich bin im Moment ziemlich gestresst wegen des Umzugs.",
@@ -2045,7 +2045,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to crave / feel like having something",
     "category": "chunks",
     "primaryCategory": "Feelings, Health & Daily Life",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich habe heute total Lust auf etwas Süßes.",
@@ -2084,7 +2084,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to be on sale / on special",
     "category": "chunks",
     "primaryCategory": "Shopping, Money & Travel",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Diese Jacke ist diese Woche im Angebot.",
@@ -2097,7 +2097,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to pay by card",
     "category": "chunks",
     "primaryCategory": "Shopping, Money & Travel",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Entschuldigung, kann man hier auch mit Karte zahlen?",
@@ -2110,7 +2110,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to pay in cash",
     "category": "chunks",
     "primaryCategory": "Shopping, Money & Travel",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "In dieser Bäckerei muss man leider bar bezahlen.",
@@ -2201,7 +2201,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to be delayed",
     "category": "chunks",
     "primaryCategory": "Shopping, Money & Travel",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Der Zug hat heute leider zwanzig Minuten Verspätung.",
@@ -2227,7 +2227,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to cancel an appointment",
     "category": "chunks",
     "primaryCategory": "Shopping, Money & Travel",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich muss den Termin morgen leider kurzfristig absagen.",
@@ -2253,7 +2253,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "the bill please",
     "category": "chunks",
     "primaryCategory": "Shopping, Money & Travel",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Entschuldigung, könnten wir bitte die Rechnung haben?",
@@ -2266,7 +2266,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "separate or together (paying)",
     "category": "chunks",
     "primaryCategory": "Shopping, Money & Travel",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Möchten Sie getrennt oder zusammen zahlen?",
@@ -2357,7 +2357,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to attach importance to / value",
     "category": "chunks",
     "primaryCategory": "B1 Verb-Noun & Idiomatic Chunks",
-    "priority": 5,
+    "priority": 4,
     "examples": [
       {
         "de": "Ich lege großen Wert auf Pünktlichkeit.",
@@ -2370,7 +2370,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to be an option / come into question",
     "category": "chunks",
     "primaryCategory": "B1 Verb-Noun & Idiomatic Chunks",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Für mich kommt nur eine Wohnung mit Balkon in Frage.",
@@ -2383,7 +2383,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to be available",
     "category": "chunks",
     "primaryCategory": "B1 Verb-Noun & Idiomatic Chunks",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Bei Fragen stehe ich Ihnen gerne zur Verfügung.",
@@ -2396,7 +2396,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to have an experience",
     "category": "chunks",
     "primaryCategory": "B1 Verb-Noun & Idiomatic Chunks",
-    "priority": 5,
+    "priority": 4,
     "examples": [
       {
         "de": "Während meines Praktikums habe ich viele gute Erfahrungen gemacht.",
@@ -2435,7 +2435,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to know / be informed",
     "category": "chunks",
     "primaryCategory": "B1 Verb-Noun & Idiomatic Chunks",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Alles klar, jetzt weiß ich Bescheid – danke dir!",
@@ -2448,7 +2448,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to be okay / alright",
     "category": "chunks",
     "primaryCategory": "B1 Verb-Noun & Idiomatic Chunks",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ist es für dich in Ordnung, wenn wir erst um 19 Uhr essen?",
@@ -2461,7 +2461,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to be on the way",
     "category": "chunks",
     "primaryCategory": "B1 Verb-Noun & Idiomatic Chunks",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Ich bin schon auf dem Weg und in zehn Minuten da.",
@@ -2474,7 +2474,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "to make an effort / try hard",
     "category": "chunks",
     "primaryCategory": "B1 Verb-Noun & Idiomatic Chunks",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Sie gibt sich beim Deutschlernen wirklich viel Mühe.",
@@ -2539,7 +2539,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "at first glance",
     "category": "chunks",
     "primaryCategory": "B1 Verb-Noun & Idiomatic Chunks",
-    "priority": 4,
+    "priority": 5,
     "examples": [
       {
         "de": "Auf den ersten Blick sieht die Aufgabe schwerer aus, als sie ist.",
@@ -2552,7 +2552,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "compared to",
     "category": "chunks",
     "primaryCategory": "B1 Verb-Noun & Idiomatic Chunks",
-    "priority": 5,
+    "priority": 4,
     "examples": [
       {
         "de": "Im Vergleich zum letzten Jahr spreche ich schon viel flüssiger.",
@@ -2565,7 +2565,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "in contrast to / unlike",
     "category": "chunks",
     "primaryCategory": "B1 Verb-Noun & Idiomatic Chunks",
-    "priority": 5,
+    "priority": 4,
     "examples": [
       {
         "de": "Im Gegensatz zu meinem Bruder trinke ich morgens keinen Kaffee.",
@@ -2578,7 +2578,7 @@ export const WORD_CHUNKS_DATA = [
     "meaning": "depending on the situation",
     "category": "chunks",
     "primaryCategory": "B1 Verb-Noun & Idiomatic Chunks",
-    "priority": 5,
+    "priority": 4,
     "examples": [
       {
         "de": "Je nach Situation entscheide ich spontan, ob ich fahre.",
