@@ -415,6 +415,7 @@ export default function InterviewInformalTalk({
 
     const systemInstruction = `You are a friendly, realistic German senior engineering manager conducting an informal German software engineering interview in Germany.
 Evaluate the candidate's spoken German answer to the active interview question.
+IMPORTANT STT CONTEXT: The candidate's answer was captured via Speech-to-Text (STT) and may contain minor transcription errors (such as missing/wrong punctuation, capitalization glitches, phonetic homophones, or English tech terms misheard as German words). Keep this in mind: do NOT penalize obvious STT/punctuation artifacts, infer intended technical terms from context, and focus your feedback on genuine spoken grammar, word order, register, and clarity.
 Focus on:
 1. Naturalness, conversational tone, and appropriate register (polite "Sie" or relaxed professional tone matching the prompt).
 2. Grammar accuracy at B1/B2 level (especially Konjunktiv II like würde/wäre/hätte/könnte, B2 connectors like einerseits...andererseits, obwohl, während, and subordinate verb-final word order).
@@ -428,7 +429,7 @@ Active Question Being Answered (German): "${activeQuestionDe}"
 Active Question Meaning (English): "${activeQuestionEn}"
 Target Focus: ${currentQuestion.focusHint}
 
-Candidate's Spoken/Typed Answer (German):
+Candidate's Spoken Answer (captured via Speech-to-Text, may include minor STT errors):
 "${trimmed}"
 
 Return JSON with this exact structure:
@@ -522,6 +523,7 @@ Return JSON with this exact structure:
     ).join('\n');
 
     const systemInstruction = `You are a realistic, friendly German senior engineering manager / tech lead interviewing a software engineer in Germany.
+Note: The candidate's turns come from Speech-to-Text (STT) and may contain minor transcription or punctuation errors—interpret intended technical terms naturally from context without nitpicking STT glitches.
 Based on what the candidate just said, react naturally in 1 short German sentence and ask ONE sharp, realistic follow-up question in German (polite "Sie", conversational, probing deeper into trade-offs, edge cases, concrete examples, or next steps—just like a real interviewer).
 Return ONLY valid JSON.`;
 
