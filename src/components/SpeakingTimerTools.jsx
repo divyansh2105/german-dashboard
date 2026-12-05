@@ -161,14 +161,24 @@ export function useSpeakingTimerTools({
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       const audioCtx = new AudioCtx();
       const source = audioCtx.createMediaStreamSource(effectiveStream);
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1000;
+      filter.Q.value = 0.7;
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 1024;
-      source.connect(analyser);
+      source.connect(filter);
+      filter.connect(analyser);
       const dataArray = new Float32Array(analyser.fftSize);
 
-      let noiseFloor = 0.008;
-      let peakRms = 0.03;
-      let inSyllable = false;
+      let noiseFloor = 0.005;
+      let peakRms = 0.025;
+      let fastEnv = 0;
+      let slowEnv = 0;
+      let inVoice = false;
+      let sawDip = false;
+      let localPeak = 0;
+      let localDip = 0;
       let lastSyllableAt = 0;
       let smoothedWpm = 0;
       let syllableCount = 0;
@@ -182,43 +192,73 @@ export function useSpeakingTimerTools({
         const rms = Math.sqrt(sumSq / dataArray.length);
         const now = Date.now();
 
+        fastEnv = fastEnv * 0.45 + rms * 0.55;
+        slowEnv = slowEnv * 0.90 + rms * 0.10;
+
         if (rms < noiseFloor * 1.6) {
-          noiseFloor = noiseFloor * 0.96 + rms * 0.04;
+          noiseFloor = noiseFloor * 0.97 + rms * 0.03;
         } else {
-          noiseFloor = noiseFloor * 0.995 + rms * 0.005;
+          noiseFloor = noiseFloor * 0.997 + rms * 0.003;
         }
         if (rms > peakRms) {
-          peakRms = peakRms * 0.8 + rms * 0.2;
+          peakRms = peakRms * 0.85 + rms * 0.15;
         } else {
-          peakRms = peakRms * 0.992 + rms * 0.008;
+          peakRms = peakRms * 0.995 + rms * 0.005;
         }
 
-        const highThresh = Math.max(0.012, noiseFloor * 2.2, peakRms * 0.28);
-        const lowThresh = highThresh * 0.65;
+        const voiceThresh = Math.max(0.007, noiseFloor * 1.9, peakRms * 0.18);
+        const silenceThresh = voiceThresh * 0.65;
 
-        if (!inSyllable && rms >= highThresh && now - lastSyllableAt >= 165) {
-          inSyllable = true;
-          lastSyllableAt = now;
-          syllableCount += 1;
-        } else if (inSyllable && rms < lowThresh) {
-          inSyllable = false;
+        if (fastEnv >= voiceThresh) {
+          if (!inVoice) {
+            inVoice = true;
+            sawDip = false;
+            localPeak = fastEnv;
+            localDip = fastEnv;
+            if (now - lastSyllableAt >= 135) {
+              lastSyllableAt = now;
+              syllableCount += 1;
+            }
+          } else if (!sawDip) {
+            if (fastEnv > localPeak) {
+              localPeak = fastEnv;
+            } else if (fastEnv < localPeak * 0.72) {
+              sawDip = true;
+              localDip = fastEnv;
+            }
+          } else {
+            if (fastEnv < localDip) {
+              localDip = fastEnv;
+            } else if (fastEnv >= localDip * 1.22 && fastEnv >= slowEnv * 0.85 && now - lastSyllableAt >= 135) {
+              lastSyllableAt = now;
+              syllableCount += 1;
+              localPeak = fastEnv;
+              sawDip = false;
+            }
+          }
+        } else if (fastEnv < silenceThresh) {
+          inVoice = false;
+          sawDip = false;
+          localPeak = 0;
+          localDip = 0;
         }
-      }, 35);
+      }, 20);
 
       const calcInterval = setInterval(() => {
         const now = Date.now();
         const elapsedSec = (now - startedAt) / 1000;
         if (elapsedSec < 1.5) return;
-        const estWords = syllableCount / 1.85;
-        const rawWpm = Math.round((estWords / elapsedSec) * 60);
-        smoothedWpm = smoothedWpm === 0 ? rawWpm : Math.round(smoothedWpm * 0.55 + rawWpm * 0.45);
-        setLiveWpm(Math.max(0, Math.min(240, smoothedWpm)));
+        const estWords = syllableCount / 1.55;
+        const rawWpm = (estWords / elapsedSec) * 60;
+        smoothedWpm = smoothedWpm === 0 ? rawWpm : smoothedWpm * 0.6 + rawWpm * 0.4;
+        setLiveWpm(Math.max(0, Math.min(240, Math.round(smoothedWpm))));
       }, 250);
 
       return () => {
         clearInterval(sampleInterval);
         clearInterval(calcInterval);
         try { source.disconnect(); } catch {}
+        try { filter.disconnect(); } catch {}
         audioCtx.close().catch(() => {});
       };
     }
