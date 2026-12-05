@@ -296,6 +296,7 @@ export default function FluencyPractice({
   const [whisperSeconds, setWhisperSeconds] = useState(0);
   const [whisperError, setWhisperError] = useState('');
   const [fluencyRecordings, setFluencyRecordings] = useState([]);
+  const [activeStream, setActiveStream] = useState(null);
   const [fluencyStats, setFluencyStats] = useState(null);
 
   const mediaRecorderRef = useRef(null);
@@ -425,6 +426,7 @@ export default function FluencyPractice({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
+      setActiveStream(stream);
 
       const { mimeType } = getSupportedAudioMimeType();
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
@@ -447,6 +449,7 @@ export default function FluencyPractice({
           mediaStreamRef.current.getTracks().forEach(t => t.stop());
           mediaStreamRef.current = null;
         }
+        setActiveStream(null);
         setIsWhisperRecording(false);
 
         const blobType = recorder.mimeType || mimeType || 'audio/webm';
@@ -545,6 +548,9 @@ export default function FluencyPractice({
     onOpenGroqKeyModal,
     speakGermanText: speakGerman,
     promptContext: currentScenario?.englishParagraph || '',
+    isRecording: isWhisperRecording || isListening,
+    mediaStream: activeStream,
+    liveTranscript: userTranslation,
     resetKey: currentScenario?.scenarioTitle,
     onStartRecording: async () => {
       if (sttEngine === 'whisper') {

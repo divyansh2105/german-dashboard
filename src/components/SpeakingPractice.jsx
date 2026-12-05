@@ -197,6 +197,7 @@ export default function SpeakingPractice() {
   const [whisperSeconds, setWhisperSeconds] = useState(0);
   const [whisperError, setWhisperError] = useState('');
   const [paragraphRecordings, setParagraphRecordings] = useState([]);
+  const [activeStream, setActiveStream] = useState(null);
   const [evaluationStats, setEvaluationStats] = useState(null);
 
   const chatEndRef = useRef(null);
@@ -414,6 +415,7 @@ export default function SpeakingPractice() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
+      setActiveStream(stream);
 
       const { mimeType } = getSupportedAudioMimeType();
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
@@ -436,6 +438,7 @@ export default function SpeakingPractice() {
           mediaStreamRef.current.getTracks().forEach(t => t.stop());
           mediaStreamRef.current = null;
         }
+        setActiveStream(null);
         setIsWhisperRecording(false);
 
         const blobType = recorder.mimeType || mimeType || 'audio/webm';
@@ -561,6 +564,9 @@ export default function SpeakingPractice() {
     },
     speakGermanText,
     promptContext: [...messages].reverse().find(m => m.sender === 'ai')?.text || '',
+    isRecording: isWhisperRecording || isListening,
+    mediaStream: activeStream,
+    liveTranscript: userInput,
     resetKey: messages.length,
     onStartRecording: async () => {
       if (sttEngine === 'whisper') {

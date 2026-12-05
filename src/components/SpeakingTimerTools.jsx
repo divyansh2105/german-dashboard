@@ -8,6 +8,7 @@ import {
 } from '../utils/groqWhisper';
 
 const ANSWER_SEC_STORAGE_KEY = 'b1_interview_answer_sec';
+const LIVE_WPM_STORAGE_KEY = 'b1_live_wpm_enabled';
 const ANSWER_SEC_OPTIONS = [60, 90, 120];
 const COMPRESSION_STEPS = [120, 90, 60];
 const PREP_SECONDS = 10;
@@ -23,12 +24,27 @@ export function useSpeakingTimerTools({
   speakGermanText,
   promptContext = '',
   autoSpeakText = '',
+  isRecording = false,
+  mediaStream = null,
+  liveTranscript = '',
   onStartRecording,
   onStopRecording,
   onUseLatestTake,
   onBeforeOpenCompression,
   resetKey
 }) {
+  const [liveWpmEnabled, setLiveWpmEnabled] = useState(() => {
+    try {
+      const saved = localStorage.getItem(LIVE_WPM_STORAGE_KEY);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [liveWpm, setLiveWpm] = useState(0);
+  const [compressionStream, setCompressionStream] = useState(null);
+  const liveTranscriptRef = useRef(liveTranscript);
+  liveTranscriptRef.current = liveTranscript;
   const [answerDurationSec, setAnswerDurationSec] = useState(() => {
     try {
       const saved = parseInt(localStorage.getItem(ANSWER_SEC_STORAGE_KEY) || '60', 10);
@@ -96,6 +112,7 @@ export function useSpeakingTimerTools({
       compressionStreamRef.current.getTracks().forEach(t => t.stop());
       compressionStreamRef.current = null;
     }
+    setCompressionStream(null);
   };
 
   const resetCompressionDrill = () => {
@@ -121,6 +138,107 @@ export function useSpeakingTimerTools({
     clearPressureTimer();
     resetCompressionDrill();
   }, [resetKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LIVE_WPM_STORAGE_KEY, String(liveWpmEnabled));
+    } catch {}
+  }, [liveWpmEnabled]);
+
+  const effectiveStream = mediaStream || compressionStream;
+  const effectiveRecording = Boolean(isRecording || compressionPhase === 'recording');
+
+  useEffect(() => {
+    if (!liveWpmEnabled || !effectiveRecording) {
+      setLiveWpm(0);
+      return;
+    }
+
+    const startedAt = Date.now();
+    const countWords = (txt) => (txt || '').trim().split(/\s+/).filter(Boolean).length;
+
+    if (effectiveStream && typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const audioCtx = new AudioCtx();
+      const source = audioCtx.createMediaStreamSource(effectiveStream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      const dataArray = new Float32Array(analyser.fftSize);
+
+      let noiseFloor = 0.008;
+      let peakRms = 0.03;
+      let inSyllable = false;
+      let lastSyllableAt = 0;
+      let smoothedWpm = 0;
+      const syllableTimes = [];
+
+      const sampleInterval = setInterval(() => {
+        analyser.getFloatTimeDomainData(dataArray);
+        let sumSq = 0;
+        for (let i = 0; i < dataArray.length; i += 1) {
+          sumSq += dataArray[i] * dataArray[i];
+        }
+        const rms = Math.sqrt(sumSq / dataArray.length);
+        const now = Date.now();
+
+        if (rms < noiseFloor * 1.6) {
+          noiseFloor = noiseFloor * 0.96 + rms * 0.04;
+        } else {
+          noiseFloor = noiseFloor * 0.995 + rms * 0.005;
+        }
+        if (rms > peakRms) {
+          peakRms = peakRms * 0.8 + rms * 0.2;
+        } else {
+          peakRms = peakRms * 0.992 + rms * 0.008;
+        }
+
+        const highThresh = Math.max(0.012, noiseFloor * 2.2, peakRms * 0.28);
+        const lowThresh = highThresh * 0.65;
+
+        if (!inSyllable && rms >= highThresh && now - lastSyllableAt >= 165) {
+          inSyllable = true;
+          lastSyllableAt = now;
+          syllableTimes.push(now);
+        } else if (inSyllable && rms < lowThresh) {
+          inSyllable = false;
+        }
+      }, 35);
+
+      const calcInterval = setInterval(() => {
+        const now = Date.now();
+        const cutoff = now - 15000;
+        while (syllableTimes.length > 0 && syllableTimes[0] < cutoff) {
+          syllableTimes.shift();
+        }
+        const elapsedSec = (now - startedAt) / 1000;
+        if (elapsedSec < 1.5) return;
+        const windowSec = Math.max(2, Math.min(elapsedSec, 15));
+        const estWords = syllableTimes.length / 1.85;
+        const rawWpm = Math.round((estWords / windowSec) * 60);
+        smoothedWpm = smoothedWpm === 0 ? rawWpm : Math.round(smoothedWpm * 0.55 + rawWpm * 0.45);
+        setLiveWpm(Math.max(0, Math.min(240, smoothedWpm)));
+      }, 250);
+
+      return () => {
+        clearInterval(sampleInterval);
+        clearInterval(calcInterval);
+        try { source.disconnect(); } catch {}
+        audioCtx.close().catch(() => {});
+      };
+    }
+
+    // Fallback for Browser SpeechRecognition when no MediaStream is attached
+    const baseWords = countWords(liveTranscriptRef.current);
+    const fallbackInterval = setInterval(() => {
+      const elapsedSec = (Date.now() - startedAt) / 1000;
+      if (elapsedSec < 1.5) return;
+      const deltaWords = Math.max(0, countWords(liveTranscriptRef.current) - baseWords);
+      setLiveWpm(Math.round((deltaWords / elapsedSec) * 60));
+    }, 300);
+
+    return () => clearInterval(fallbackInterval);
+  }, [liveWpmEnabled, effectiveRecording, effectiveStream]);
 
   useEffect(() => {
     return () => {
@@ -254,6 +372,7 @@ export function useSpeakingTimerTools({
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         compressionStreamRef.current = stream;
+        setCompressionStream(stream);
         const { mimeType } = getSupportedAudioMimeType();
         const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
         compressionRecorderRef.current = recorder;
@@ -273,6 +392,7 @@ export function useSpeakingTimerTools({
             compressionStreamRef.current.getTracks().forEach(t => t.stop());
             compressionStreamRef.current = null;
           }
+          setCompressionStream(null);
           const blobType = recorder.mimeType || mimeType || 'audio/webm';
           const audioBlob = new Blob(compressionChunksRef.current, { type: blobType });
           compressionChunksRef.current = [];
@@ -427,8 +547,49 @@ Return ONLY valid JSON:
     finishCompressionTakeEarly,
     resetCompressionDrill,
     handleEvaluateCompression,
-    handleUseLatestTake
+    handleUseLatestTake,
+    liveWpmEnabled,
+    setLiveWpmEnabled,
+    liveWpm,
+    isLiveWpmActive: effectiveRecording
   };
+}
+
+function LiveWpmPill({ liveWpmEnabled, setLiveWpmEnabled, liveWpm, isLiveWpmActive }) {
+  const getWpmColor = () => {
+    if (!liveWpmEnabled) return { bg: 'rgba(255,255,255,0.04)', border: 'rgba(255,255,255,0.1)', text: 'var(--text-muted)' };
+    if (!isLiveWpmActive) return { bg: 'rgba(16, 185, 129, 0.12)', border: 'rgba(16, 185, 129, 0.35)', text: '#6ee7b7' };
+    if (liveWpm < 70) return { bg: 'rgba(245, 158, 11, 0.2)', border: '1px solid rgba(245, 158, 11, 0.5)', text: '#fcd34d' };
+    if (liveWpm <= 125) return { bg: 'rgba(16, 185, 129, 0.22)', border: '1px solid rgba(16, 185, 129, 0.5)', text: '#6ee7b7' };
+    return { bg: 'rgba(56, 189, 248, 0.22)', border: '1px solid rgba(56, 189, 248, 0.5)', text: '#7dd3fc' };
+  };
+  const colors = getWpmColor();
+  const label = !liveWpmEnabled
+    ? '⚡ WPM: OFF'
+    : isLiveWpmActive
+      ? (liveWpm > 0 ? `⚡ ~${liveWpm} WPM` : '⚡ Listening...')
+      : '⚡ WPM: ON';
+
+  return (
+    <button
+      type="button"
+      onClick={() => setLiveWpmEnabled(prev => !prev)}
+      style={{
+        padding: '6px 10px',
+        borderRadius: '9px',
+        background: colors.bg,
+        border: colors.border.startsWith('1px') ? colors.border : `1px solid ${colors.border}`,
+        color: colors.text,
+        fontSize: '11.5px',
+        fontWeight: '700',
+        fontVariantNumeric: 'tabular-nums',
+        cursor: 'pointer'
+      }}
+      title={liveWpmEnabled ? 'Live WPM estimate enabled (click to turn off)' : 'Live WPM estimate disabled (click to turn on)'}
+    >
+      {label}
+    </button>
+  );
 }
 
 export function TimerToolButtons({ tools }) {
@@ -442,12 +603,22 @@ export function TimerToolButtons({ tools }) {
     cancelSimulation,
     compressionOpen,
     handleOpenCompression,
-    resetCompressionDrill
+    resetCompressionDrill,
+    liveWpmEnabled,
+    setLiveWpmEnabled,
+    liveWpm,
+    isLiveWpmActive
   } = tools;
 
   if (timerPhase !== 'idle') {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+        <LiveWpmPill
+          liveWpmEnabled={liveWpmEnabled}
+          setLiveWpmEnabled={setLiveWpmEnabled}
+          liveWpm={liveWpm}
+          isLiveWpmActive={isLiveWpmActive}
+        />
         <span style={{
           padding: '6px 11px',
           borderRadius: '9px',
@@ -482,6 +653,12 @@ export function TimerToolButtons({ tools }) {
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+      <LiveWpmPill
+        liveWpmEnabled={liveWpmEnabled}
+        setLiveWpmEnabled={setLiveWpmEnabled}
+        liveWpm={liveWpm}
+        isLiveWpmActive={isLiveWpmActive}
+      />
       <button
         type="button"
         onClick={startPressureSimulation}

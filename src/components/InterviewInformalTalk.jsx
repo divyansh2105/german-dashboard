@@ -70,6 +70,7 @@ export default function InterviewInformalTalk({
   const [isWhisperTranscribing, setIsWhisperTranscribing] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [recordings, setRecordings] = useState([]);
+  const [activeStream, setActiveStream] = useState(null);
 
   const recognitionRef = useRef(null);
   const mediaRecorderRef = useRef(null);
@@ -177,6 +178,7 @@ export default function InterviewInformalTalk({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
+      setActiveStream(stream);
       const { mimeType } = getSupportedAudioMimeType();
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
@@ -200,6 +202,7 @@ export default function InterviewInformalTalk({
           mediaStreamRef.current.getTracks().forEach(t => t.stop());
           mediaStreamRef.current = null;
         }
+        setActiveStream(null);
         setIsWhisperRecording(false);
 
         const blobType = recorder.mimeType || mimeType || 'audio/webm';
@@ -319,6 +322,9 @@ export default function InterviewInformalTalk({
     speakGermanText: speakGerman,
     promptContext: activeQuestionDe,
     autoSpeakText: activeQuestionDe,
+    isRecording: isWhisperRecording || isListening,
+    mediaStream: activeStream,
+    liveTranscript: userAnswer,
     resetKey: currentQuestion?.id,
     onBeforeOpenCompression: () => {
       setShowHints(false);
