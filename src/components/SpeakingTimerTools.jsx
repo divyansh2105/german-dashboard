@@ -171,7 +171,7 @@ export function useSpeakingTimerTools({
       let inSyllable = false;
       let lastSyllableAt = 0;
       let smoothedWpm = 0;
-      const syllableTimes = [];
+      let syllableCount = 0;
 
       const sampleInterval = setInterval(() => {
         analyser.getFloatTimeDomainData(dataArray);
@@ -199,7 +199,7 @@ export function useSpeakingTimerTools({
         if (!inSyllable && rms >= highThresh && now - lastSyllableAt >= 165) {
           inSyllable = true;
           lastSyllableAt = now;
-          syllableTimes.push(now);
+          syllableCount += 1;
         } else if (inSyllable && rms < lowThresh) {
           inSyllable = false;
         }
@@ -207,15 +207,10 @@ export function useSpeakingTimerTools({
 
       const calcInterval = setInterval(() => {
         const now = Date.now();
-        const cutoff = now - 15000;
-        while (syllableTimes.length > 0 && syllableTimes[0] < cutoff) {
-          syllableTimes.shift();
-        }
         const elapsedSec = (now - startedAt) / 1000;
         if (elapsedSec < 1.5) return;
-        const windowSec = Math.max(2, Math.min(elapsedSec, 15));
-        const estWords = syllableTimes.length / 1.85;
-        const rawWpm = Math.round((estWords / windowSec) * 60);
+        const estWords = syllableCount / 1.85;
+        const rawWpm = Math.round((estWords / elapsedSec) * 60);
         smoothedWpm = smoothedWpm === 0 ? rawWpm : Math.round(smoothedWpm * 0.55 + rawWpm * 0.45);
         setLiveWpm(Math.max(0, Math.min(240, smoothedWpm)));
       }, 250);
