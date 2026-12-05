@@ -17,6 +17,36 @@ import {
 
 const PRACTICED_STORAGE_KEY = 'b1_interview_informal_done';
 const ROUNDS_STORAGE_KEY = 'b1_interview_informal_rounds';
+const LAST_QUESTION_STORAGE_KEY = 'b1_interview_informal_last_question';
+
+function getQuestionsForCategory(catId) {
+  if (catId === 'all') return INTERVIEW_INFORMAL_QUESTIONS;
+  return INTERVIEW_INFORMAL_QUESTIONS.filter(q => q.categoryId === catId);
+}
+
+function resolveCategoryIndex(catId, lastMap, practiced) {
+  const list = getQuestionsForCategory(catId);
+  if (list.length === 0) return 0;
+
+  const savedId = lastMap?.[catId];
+  const savedIdx = savedId ? list.findIndex(q => q.id === savedId) : -1;
+
+  if (savedIdx >= 0) {
+    if (!practiced.includes(list[savedIdx].id)) {
+      return savedIdx;
+    }
+    for (let offset = 1; offset < list.length; offset += 1) {
+      const idx = (savedIdx + offset) % list.length;
+      if (!practiced.includes(list[idx].id)) {
+        return idx;
+      }
+    }
+    return savedIdx;
+  }
+
+  const firstUnpracticedIdx = list.findIndex(q => !practiced.includes(q.id));
+  return firstUnpracticedIdx >= 0 ? firstUnpracticedIdx : 0;
+}
 
 export default function InterviewInformalTalk({
   apiKey,
@@ -29,9 +59,6 @@ export default function InterviewInformalTalk({
   sttEngine = 'browser',
   onOpenGroqKeyModal
 }) {
-  const [selectedCategory, setSelectedCategory] = useState('all');
-  const [questionIndex, setQuestionIndex] = useState(0);
-
   const [practicedIds, setPracticedIds] = useState(() => {
     try {
       const saved = localStorage.getItem(PRACTICED_STORAGE_KEY);
@@ -40,6 +67,19 @@ export default function InterviewInformalTalk({
       return [];
     }
   });
+  const [lastQuestionByCategory, setLastQuestionByCategory] = useState(() => {
+    try {
+      const saved = localStorage.getItem(LAST_QUESTION_STORAGE_KEY);
+      const parsed = saved ? JSON.parse(saved) : null;
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [questionIndex, setQuestionIndex] = useState(() =>
+    resolveCategoryIndex('all', lastQuestionByCategory, practicedIds)
+  );
   const [completedRounds, setCompletedRounds] = useState(() => {
     try {
       const saved = parseInt(localStorage.getItem(ROUNDS_STORAGE_KEY) || '0', 10);
@@ -99,6 +139,12 @@ export default function InterviewInformalTalk({
   }, [completedRounds]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem(LAST_QUESTION_STORAGE_KEY, JSON.stringify(lastQuestionByCategory));
+    } catch {}
+  }, [lastQuestionByCategory]);
+
+  useEffect(() => {
     if (conversationTurns.length > 0 && threadEndRef.current) {
       threadEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
@@ -138,8 +184,7 @@ export default function InterviewInformalTalk({
   }, []);
 
   const filteredQuestions = useMemo(() => {
-    if (selectedCategory === 'all') return INTERVIEW_INFORMAL_QUESTIONS;
-    return INTERVIEW_INFORMAL_QUESTIONS.filter(q => q.categoryId === selectedCategory);
+    return getQuestionsForCategory(selectedCategory);
   }, [selectedCategory]);
 
   const safeIndex = filteredQuestions.length > 0
@@ -364,13 +409,20 @@ export default function InterviewInformalTalk({
   const handleSelectQuestion = (idx) => {
     resetAttempt();
     setQuestionIndex(idx);
+    const targetQ = filteredQuestions[idx];
+    if (targetQ?.id) {
+      setLastQuestionByCategory(prev => ({
+        ...prev,
+        [selectedCategory]: targetQ.id
+      }));
+    }
     setShowQuestionList(false);
   };
 
   const handleCategoryChange = (catId) => {
     resetAttempt();
     setSelectedCategory(catId);
-    setQuestionIndex(0);
+    setQuestionIndex(resolveCategoryIndex(catId, lastQuestionByCategory, practicedIds));
   };
 
   const handleRandomQuestion = () => {
@@ -499,11 +551,23 @@ Return JSON with this exact structure:
           const nextRound = completedRounds + 1;
           setCompletedRounds(nextRound);
           setPracticedIds([]);
+          setLastQuestionByCategory({});
           setShowHints(false);
           setRoundBanner(`🎉 All ${INTERVIEW_INFORMAL_QUESTIONS.length} questions completed (Round ${nextRound})! Starter chunks are now hidden by default for Round ${nextRound + 1}.`);
         } else {
           setPracticedIds(nextPracticed);
+          setLastQuestionByCategory(prev => ({
+            ...prev,
+            [selectedCategory]: currentQuestion.id,
+            [currentQuestion.categoryId]: currentQuestion.id
+          }));
         }
+      } else if (currentQuestion?.id) {
+        setLastQuestionByCategory(prev => ({
+          ...prev,
+          [selectedCategory]: currentQuestion.id,
+          [currentQuestion.categoryId]: currentQuestion.id
+        }));
       }
     } catch (err) {
       setErrorMsg(err.message || 'Evaluation failed.');
