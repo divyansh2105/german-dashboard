@@ -4,6 +4,7 @@ import { wakeLockManager } from '../utils/wakeLockManager';
 import { WORD_CHUNKS_DATA } from '../data/wordChunksData';
 import { TECH_TERMS_DATA } from '../data/techTermsData';
 import { applyWordEditsToList } from '../utils/wordEdits';
+import { mergeCustomWordsIntoList } from '../utils/customWords';
 
 // Helpers for clean TTS text extraction
 export function getAudioGermanWord(word) {
@@ -66,15 +67,16 @@ export default function AnkiiSpeaking({
   isAnonymous,
   reviewPosition,
   onUpdateReviewPosition,
-  wordEdits = {}
+  wordEdits = {},
+  customWords = []
 }) {
   const editedChunksData = useMemo(
-    () => applyWordEditsToList(WORD_CHUNKS_DATA, wordEdits),
-    [wordEdits]
+    () => applyWordEditsToList(mergeCustomWordsIntoList(WORD_CHUNKS_DATA, customWords, 'chunks'), wordEdits),
+    [customWords, wordEdits]
   );
   const editedTechTermsData = useMemo(
-    () => applyWordEditsToList(TECH_TERMS_DATA, wordEdits),
-    [wordEdits]
+    () => applyWordEditsToList(mergeCustomWordsIntoList(TECH_TERMS_DATA, customWords, 'tech'), wordEdits),
+    [customWords, wordEdits]
   );
   // Pre-session filter state
   const [priorityFilters, setPriorityFilters] = useState([1]); // Only High (1) by default
@@ -548,16 +550,16 @@ export default function AnkiiSpeaking({
     const high = pool.filter(item => (item.priority || 1) === 1).length;
     const med = pool.filter(item => item.priority === 2).length;
     const low = pool.filter(item => item.priority === 3).length;
-    const chunksHigh = WORD_CHUNKS_DATA.filter(item => item.priority === 4 && !deletedWordsSet.has(item.word.toLowerCase())).length;
-    const chunksLow = WORD_CHUNKS_DATA.filter(item => item.priority === 5 && !deletedWordsSet.has(item.word.toLowerCase())).length;
-    const techTerms = TECH_TERMS_DATA.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
+    const chunksHigh = editedChunksData.filter(item => item.priority === 4 && !deletedWordsSet.has(item.word.toLowerCase())).length;
+    const chunksLow = editedChunksData.filter(item => item.priority === 5 && !deletedWordsSet.has(item.word.toLowerCase())).length;
+    const techTerms = editedTechTermsData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
 
     return { high, med, low, chunksHigh, chunksLow, techTerms, total: pool.length + chunksHigh + chunksLow + techTerms };
-  }, [vocabData, selectedCategory, deletedWordsSet]);
+  }, [vocabData, selectedCategory, deletedWordsSet, editedChunksData, editedTechTermsData]);
 
   // Category counts breakdown respecting active priorityFilters and excluding deleted words
   const categoryCounts = useMemo(() => {
-    const counts = { all: 0, nouns: 0, verbs: 0, adjectives: 0, connectors: 0 };
+    const counts = { all: 0, nouns: 0, verbs: 0, reflexive: 0, adjectives: 0, connectors: 0 };
     Object.keys(vocabData).forEach(cat => {
       const items = vocabData[cat] || [];
       const valid = items.filter(item => {
@@ -570,29 +572,29 @@ export default function AnkiiSpeaking({
       counts.all += valid.length;
     });
     if (priorityFilters.includes(4)) {
-      counts.all += WORD_CHUNKS_DATA.filter(item => item.priority === 4 && !deletedWordsSet.has(item.word.toLowerCase())).length;
+      counts.all += editedChunksData.filter(item => item.priority === 4 && !deletedWordsSet.has(item.word.toLowerCase())).length;
     }
     if (priorityFilters.includes(5)) {
-      counts.all += WORD_CHUNKS_DATA.filter(item => item.priority === 5 && !deletedWordsSet.has(item.word.toLowerCase())).length;
+      counts.all += editedChunksData.filter(item => item.priority === 5 && !deletedWordsSet.has(item.word.toLowerCase())).length;
     }
     if (priorityFilters.includes(6)) {
-      counts.all += TECH_TERMS_DATA.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
+      counts.all += editedTechTermsData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
     }
     return counts;
-  }, [vocabData, priorityFilters, deletedWordsSet]);
+  }, [vocabData, priorityFilters, deletedWordsSet, editedChunksData, editedTechTermsData]);
 
   // Stats breakdown for Deleted Words (by word type/category, priority, and Category x Priority matrix)
   const deletedWordsStats = useMemo(() => {
     const byCategory = { nouns: 0, verbs: 0, reflexive: 0, adjectives: 0, connectors: 0, chunks: 0, tech: 0, other: 0 };
     const byPriority = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 };
-    const vocabTotalsByCategory = { nouns: 0, verbs: 0, reflexive: 0, adjectives: 0, connectors: 0, chunks: WORD_CHUNKS_DATA.length, tech: TECH_TERMS_DATA.length };
+    const vocabTotalsByCategory = { nouns: 0, verbs: 0, reflexive: 0, adjectives: 0, connectors: 0, chunks: editedChunksData.length, tech: editedTechTermsData.length };
     const vocabTotalsByPriority = {
       1: 0,
       2: 0,
       3: 0,
-      4: WORD_CHUNKS_DATA.filter(c => c.priority === 4).length,
-      5: WORD_CHUNKS_DATA.filter(c => c.priority === 5).length,
-      6: TECH_TERMS_DATA.length
+      4: editedChunksData.filter(c => c.priority === 4).length,
+      5: editedChunksData.filter(c => c.priority === 5).length,
+      6: editedTechTermsData.length
     };
     const matrix = {
       nouns: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 },
@@ -604,7 +606,7 @@ export default function AnkiiSpeaking({
       tech: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 },
       other: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 0: 0 }
     };
-    let totalVocab = WORD_CHUNKS_DATA.length + TECH_TERMS_DATA.length;
+    let totalVocab = editedChunksData.length + editedTechTermsData.length;
 
     if (vocabData) {
       Object.keys(vocabData).forEach(cat => {
@@ -646,7 +648,7 @@ export default function AnkiiSpeaking({
       vocabTotalsByPriority,
       matrix
     };
-  }, [deletedWords, vocabData, getCardForWord]);
+  }, [deletedWords, vocabData, getCardForWord, editedChunksData, editedTechTermsData]);
 
   // Toggle priority filter
   const togglePriority = (priorityNumber) => {
@@ -3651,6 +3653,7 @@ export default function AnkiiSpeaking({
                 { id: 'all', label: '🌐 All Classes', count: categoryCounts.all },
                 { id: 'nouns', label: '🟢 Nouns', count: categoryCounts.nouns },
                 { id: 'verbs', label: '🔵 Verbs', count: categoryCounts.verbs },
+                { id: 'reflexive', label: '🔄 Reflexive', count: categoryCounts.reflexive },
                 { id: 'adjectives', label: '🟡 Adjectives', count: categoryCounts.adjectives },
                 { id: 'connectors', label: '#️⃣ Connectors', count: categoryCounts.connectors }
               ].map(cat => (

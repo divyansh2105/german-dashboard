@@ -21,6 +21,12 @@ import {
   getWordEditKey,
   applyWordEditsToVocabData
 } from './utils/wordEdits';
+import {
+  loadCustomWords,
+  saveCustomWords,
+  normalizeCustomWord,
+  mergeCustomWordsIntoVocabData
+} from './utils/customWords';
 
 function App() {
   const isIOS = useMemo(() => {
@@ -36,12 +42,20 @@ function App() {
   }, []);
 
   const [rawVocabData, setRawVocabData] = useState({ nouns: [], verbs: [], adjectives: [], connectors: [], reflexive: [] });
+  const [customWords, setCustomWords] = useState(() => loadCustomWords());
+  const customWordsRef = useRef(customWords);
+  useEffect(() => {
+    customWordsRef.current = customWords;
+  }, [customWords]);
   const [wordEdits, setWordEdits] = useState(() => loadWordEdits());
   const wordEditsRef = useRef(wordEdits);
   useEffect(() => {
     wordEditsRef.current = wordEdits;
   }, [wordEdits]);
-  const vocabData = useMemo(() => applyWordEditsToVocabData(rawVocabData, wordEdits), [rawVocabData, wordEdits]);
+  const vocabData = useMemo(
+    () => applyWordEditsToVocabData(mergeCustomWordsIntoVocabData(rawVocabData, customWords), wordEdits),
+    [rawVocabData, customWords, wordEdits]
+  );
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('explorer');
   const [reviews, setReviews] = useState([]);
@@ -765,6 +779,67 @@ function App() {
     }
   };
 
+  const syncCustomWordsWithCloud = async (codeVal, forceList) => {
+    const cleanCode = (codeVal || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!cleanCode || cleanCode.length < 3) return;
+    try {
+      if (Array.isArray(forceList)) {
+        setCustomWords(forceList);
+        saveCustomWords(forceList);
+        await fetch(`/api/sync?code=${cleanCode}&type=custom_words`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(forceList)
+        });
+        return;
+      }
+
+      const res = await fetch(`/api/sync?code=${cleanCode}&type=custom_words&t=${Date.now()}`, { cache: 'no-store' });
+      const cloudArr = res.ok ? await res.json() : [];
+      const localArr = Array.isArray(customWordsRef.current) ? customWordsRef.current : [];
+      const mergedMap = new Map();
+      const getItemKey = (item) => item.id || `${item.category || 'nouns'}:${String(item.word || '').toLowerCase().trim()}`;
+
+      if (Array.isArray(cloudArr)) {
+        cloudArr.forEach(entry => {
+          const norm = normalizeCustomWord(entry);
+          if (!norm) return;
+          const k = getItemKey(norm);
+          const existing = mergedMap.get(k);
+          if (!existing || (norm.createdAt || 0) > (existing.createdAt || 0)) {
+            mergedMap.set(k, norm);
+          }
+        });
+      }
+
+      let cloudNeedsUpdate = false;
+      localArr.forEach(entry => {
+        const norm = normalizeCustomWord(entry);
+        if (!norm) return;
+        const k = getItemKey(norm);
+        const existing = mergedMap.get(k);
+        if (!existing || (norm.createdAt || 0) > (existing.createdAt || 0)) {
+          mergedMap.set(k, norm);
+          cloudNeedsUpdate = true;
+        }
+      });
+
+      const mergedList = Array.from(mergedMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      setCustomWords(mergedList);
+      saveCustomWords(mergedList);
+
+      if (cloudNeedsUpdate) {
+        await fetch(`/api/sync?code=${cleanCode}&type=custom_words`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(mergedList)
+        });
+      }
+    } catch (err) {
+      console.warn('Cloud custom words sync error:', err);
+    }
+  };
+
   // Initial cloud sync on load
   useEffect(() => {
     if (syncCode) {
@@ -774,6 +849,7 @@ function App() {
       syncReviewPositionWithCloud(syncCode);
       syncMyListReviewPositionWithCloud(syncCode);
       syncWordEditsWithCloud(syncCode);
+      syncCustomWordsWithCloud(syncCode);
     }
 
     // Try loading local backup from project directory if deletedWords is empty on mount
@@ -1156,6 +1232,28 @@ function App() {
     saveWordEdits(nextEdits);
     if (syncCode && syncCode.trim().length >= 3) {
       syncWordEditsWithCloud(syncCode, nextEdits);
+    }
+  }, [syncCode]);
+
+  const handleAddCustomWord = useCallback((rawItem) => {
+    const normalized = normalizeCustomWord(rawItem);
+    if (!normalized) return null;
+    const nextList = [normalized, ...(customWordsRef.current || [])];
+    setCustomWords(nextList);
+    saveCustomWords(nextList);
+    if (syncCode && syncCode.trim().length >= 3) {
+      syncCustomWordsWithCloud(syncCode, nextList);
+    }
+    return normalized;
+  }, [syncCode]);
+
+  const handleDeleteCustomWord = useCallback((id) => {
+    if (!id) return;
+    const nextList = (customWordsRef.current || []).filter(item => item.id !== id);
+    setCustomWords(nextList);
+    saveCustomWords(nextList);
+    if (syncCode && syncCode.trim().length >= 3) {
+      syncCustomWordsWithCloud(syncCode, nextList);
     }
   }, [syncCode]);
 
@@ -2332,6 +2430,9 @@ function App() {
             wordEdits={wordEdits}
             onEditWord={handleEditWord}
             onResetWordEdit={handleResetWordEdit}
+            customWords={customWords}
+            onAddCustomWord={handleAddCustomWord}
+            onDeleteCustomWord={handleDeleteCustomWord}
           />
         )}
         {activeTab === 'practice' && <Flashcards vocabData={vocabData} onReview={handleReviewWord} />}
@@ -2354,6 +2455,7 @@ function App() {
                 syncWithCloud(clean);
                 syncDeletedWithCloud(clean);
                 syncReviewPositionWithCloud(clean);
+                syncCustomWordsWithCloud(clean);
               } else {
                 localStorage.removeItem('b1_sync_code');
               }
@@ -2364,7 +2466,8 @@ function App() {
               const [delRes] = await Promise.all([
                 syncDeletedWithCloud(codeToUse),
                 syncWithCloud(codeToUse),
-                syncReviewPositionWithCloud(codeToUse)
+                syncReviewPositionWithCloud(codeToUse),
+                syncCustomWordsWithCloud(codeToUse)
               ]);
               return delRes;
             }}
@@ -2373,6 +2476,7 @@ function App() {
             reviewPosition={reviewPosition}
             onUpdateReviewPosition={handleUpdateReviewPosition}
             wordEdits={wordEdits}
+            customWords={customWords}
           />
         )}
         {activeTab === 'verb-tenses' && (

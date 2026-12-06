@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { WORD_CHUNKS_DATA } from '../data/wordChunksData';
 import { TECH_TERMS_DATA } from '../data/techTermsData';
 import { getWordEditKey, applyWordEditsToList } from '../utils/wordEdits';
+import { mergeCustomWordsIntoList } from '../utils/customWords';
 
 const CHUNK_CATEGORIES = Array.from(
   new Set(WORD_CHUNKS_DATA.map(c => c.primaryCategory).filter(Boolean))
@@ -62,7 +63,10 @@ export default function WordList({
   isAnonymous,
   wordEdits = {},
   onEditWord,
-  onResetWordEdit
+  onResetWordEdit,
+  customWords = [],
+  onAddCustomWord,
+  onDeleteCustomWord
 }) {
   const [activeCategory, setActiveCategory] = useState('nouns');
   const [selectedLetter, setSelectedLetter] = useState('all');
@@ -75,12 +79,34 @@ export default function WordList({
   const [editWordVal, setEditWordVal] = useState('');
   const [editMeaningVal, setEditMeaningVal] = useState('');
 
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newCategory, setNewCategory] = useState('nouns');
+  const [newWord, setNewWord] = useState('');
+  const [newMeaning, setNewMeaning] = useState('');
+  const [newPriority, setNewPriority] = useState('1');
+  const [newPrimaryCategory, setNewPrimaryCategory] = useState('');
+  const [newConjugation, setNewConjugation] = useState('');
+  const [newExampleDe, setNewExampleDe] = useState('');
+  const [newExampleEn, setNewExampleEn] = useState('');
+  const [addFeedback, setAddFeedback] = useState('');
+  const [addError, setAddError] = useState('');
+
+  const allChunks = useMemo(
+    () => applyWordEditsToList(mergeCustomWordsIntoList(WORD_CHUNKS_DATA, customWords, 'chunks'), wordEdits),
+    [customWords, wordEdits]
+  );
+
+  const allTech = useMemo(
+    () => applyWordEditsToList(mergeCustomWordsIntoList(TECH_TERMS_DATA, customWords, 'tech'), wordEdits),
+    [customWords, wordEdits]
+  );
+
   // Get active word list
   const activeWords = useMemo(() => {
-    if (activeCategory === 'chunks') return applyWordEditsToList(WORD_CHUNKS_DATA, wordEdits);
-    if (activeCategory === 'tech') return applyWordEditsToList(TECH_TERMS_DATA, wordEdits);
+    if (activeCategory === 'chunks') return allChunks;
+    if (activeCategory === 'tech') return allTech;
     return vocabData[activeCategory] || [];
-  }, [vocabData, activeCategory, wordEdits]);
+  }, [vocabData, activeCategory, allChunks, allTech]);
 
   // Find starting letters that actually contain items matching current filters
   const availableLetters = useMemo(() => {
@@ -238,13 +264,13 @@ export default function WordList({
             className={`nav-button ${activeCategory === 'chunks' ? 'active' : ''}`}
             onClick={() => { setActiveCategory('chunks'); setSearchQuery(''); }}
           >
-            🧩 Word Chunks ({WORD_CHUNKS_DATA.length})
+            🧩 Word Chunks ({allChunks.length})
           </button>
           <button 
             className={`nav-button ${activeCategory === 'tech' ? 'active' : ''}`}
             onClick={() => { setActiveCategory('tech'); setSearchQuery(''); }}
           >
-            💻 Tech Terms ({TECH_TERMS_DATA.length})
+            💻 Tech Terms ({allTech.length})
           </button>
         </div>
 
@@ -332,18 +358,240 @@ export default function WordList({
         </div>
       )}
 
-      {/* Word Count Indicator */}
+      {/* Word Count Indicator & Add Custom Word Button */}
       <div style={{
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: '10px',
         padding: '0 10px',
         margin: '12px 0 16px',
         fontSize: '13px',
         color: 'var(--text-secondary)'
       }}>
         <span>Showing <strong>{filteredWords.length}</strong> {filteredWords.length === 1 ? 'word' : 'words'}</span>
+        {onAddCustomWord && !isAnonymous && (
+          <button
+            type="button"
+            onClick={() => {
+              const nextOpen = !showAddForm;
+              setShowAddForm(nextOpen);
+              setAddError('');
+              if (nextOpen) {
+                setNewCategory(activeCategory);
+                setNewPriority(activeCategory === 'chunks' ? '4' : (activeCategory === 'tech' ? '6' : '1'));
+                setNewPrimaryCategory('');
+              }
+            }}
+            style={{
+              padding: '7px 14px',
+              borderRadius: '10px',
+              background: showAddForm ? 'rgba(239, 68, 68, 0.16)' : 'rgba(16, 185, 129, 0.2)',
+              border: showAddForm ? '1px solid rgba(239, 68, 68, 0.4)' : '1px solid rgba(16, 185, 129, 0.45)',
+              color: showAddForm ? '#fca5a5' : '#6ee7b7',
+              fontSize: '12.5px',
+              fontWeight: '700',
+              cursor: 'pointer'
+            }}
+          >
+            {showAddForm ? '✕ Close Form' : '+ Add Custom Word'}
+          </button>
+        )}
       </div>
+
+      {addFeedback && (
+        <div style={{ margin: '0 0 14px', padding: '9px 14px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.16)', border: '1px solid rgba(16, 185, 129, 0.4)', color: '#6ee7b7', fontSize: '12.5px', fontWeight: '600' }}>
+          {addFeedback}
+        </div>
+      )}
+
+      {showAddForm && onAddCustomWord && !isAnonymous && (
+        <form
+          className="glass-card"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!newWord.trim() || !newMeaning.trim()) {
+              setAddError('Please enter both a German word/phrase and its English meaning.');
+              return;
+            }
+            const examples = newExampleDe.trim()
+              ? [{ de: newExampleDe.trim(), en: newExampleEn.trim() }]
+              : [];
+            const added = onAddCustomWord({
+              category: newCategory,
+              word: newWord.trim(),
+              meaning: newMeaning.trim(),
+              priority: parseInt(newPriority, 10),
+              primaryCategory: newPrimaryCategory,
+              conjugation: (newCategory === 'verbs' || newCategory === 'reflexive') ? newConjugation.trim() : '',
+              examples
+            });
+            if (added) {
+              if (activeCategory !== added.category) {
+                setActiveCategory(added.category);
+              }
+              setNewWord('');
+              setNewMeaning('');
+              setNewConjugation('');
+              setNewExampleDe('');
+              setNewExampleEn('');
+              setAddError('');
+              setAddFeedback(`✅ Added "${added.word}" to ${added.category} (also available in Ankii Speaking).`);
+              setTimeout(() => setAddFeedback(''), 4000);
+            }
+          }}
+          style={{
+            padding: '16px',
+            marginBottom: '18px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+            background: 'rgba(15, 23, 42, 0.6)',
+            border: '1px solid rgba(16, 185, 129, 0.35)'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+            <strong style={{ fontSize: '14px', color: '#fff' }}>✨ Add Custom Word / Phrase</strong>
+            <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+              Appears in WordList &amp; matching Ankii Speaking section
+            </span>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
+            <select
+              value={newCategory}
+              onChange={(e) => {
+                const cat = e.target.value;
+                setNewCategory(cat);
+                setNewPriority(cat === 'chunks' ? '4' : (cat === 'tech' ? '6' : '1'));
+                setNewPrimaryCategory('');
+              }}
+              className="search-input"
+              style={{ padding: '8px 10px', fontSize: '13px', background: '#0c0d14', color: '#fff' }}
+            >
+              <option value="nouns">🟢 Nouns</option>
+              <option value="verbs">🔵 Verbs</option>
+              <option value="reflexive">🔄 Reflexive</option>
+              <option value="adjectives">🟡 Adjectives</option>
+              <option value="connectors">🟣 Connectors</option>
+              <option value="chunks">🧩 Word Chunks</option>
+              <option value="tech">💻 Tech Terms</option>
+            </select>
+
+            {newCategory === 'tech' ? (
+              <div style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(6, 182, 212, 0.14)', border: '1px solid rgba(6, 182, 212, 0.35)', color: '#22d3ee', fontSize: '12.5px', fontWeight: '700', display: 'flex', alignItems: 'center' }}>
+                💻 Tech Terms (Priority 6)
+              </div>
+            ) : (
+              <select
+                value={newPriority}
+                onChange={(e) => setNewPriority(e.target.value)}
+                className="search-input"
+                style={{ padding: '8px 10px', fontSize: '13px', background: '#0c0d14', color: '#fff' }}
+              >
+                {newCategory === 'chunks' ? (
+                  <>
+                    <option value="4">🟣 Chunks (High Priority)</option>
+                    <option value="5">🔵 Chunks (Low Priority)</option>
+                  </>
+                ) : (
+                  <>
+                    <option value="1">🟢 High Priority</option>
+                    <option value="2">🟡 Medium Priority</option>
+                    <option value="3">🔴 Low Priority</option>
+                  </>
+                )}
+              </select>
+            )}
+
+            {(newCategory === 'nouns' || newCategory === 'verbs' || newCategory === 'reflexive' || newCategory === 'chunks' || newCategory === 'tech') && (
+              <select
+                value={newPrimaryCategory}
+                onChange={(e) => setNewPrimaryCategory(e.target.value)}
+                className="search-input"
+                style={{ padding: '8px 10px', fontSize: '13px', background: '#0c0d14', color: '#fff' }}
+              >
+                <option value="">Sub-category (Optional)</option>
+                {(newCategory === 'chunks' ? CHUNK_CATEGORIES : (newCategory === 'tech' ? TECH_CATEGORIES : CLASS_CATEGORIES)).map(cat => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+            <input
+              type="text"
+              value={newWord}
+              onChange={(e) => setNewWord(e.target.value)}
+              placeholder="German word / phrase (e.g. der Engpass, -e) *"
+              className="search-input"
+              style={{ padding: '9px 12px', fontSize: '13.5px' }}
+              required
+            />
+            <input
+              type="text"
+              value={newMeaning}
+              onChange={(e) => setNewMeaning(e.target.value)}
+              placeholder="English meaning *"
+              className="search-input"
+              style={{ padding: '9px 12px', fontSize: '13.5px' }}
+              required
+            />
+          </div>
+
+          {(newCategory === 'verbs' || newCategory === 'reflexive') && (
+            <input
+              type="text"
+              value={newConjugation}
+              onChange={(e) => setNewConjugation(e.target.value)}
+              placeholder="Conjugation (optional, e.g. schlägt vor, schlug vor, hat vorgeschlagen)"
+              className="search-input"
+              style={{ padding: '8px 12px', fontSize: '12.5px' }}
+            />
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+            <input
+              type="text"
+              value={newExampleDe}
+              onChange={(e) => setNewExampleDe(e.target.value)}
+              placeholder="Example sentence DE (optional)"
+              className="search-input"
+              style={{ padding: '8px 12px', fontSize: '12.5px' }}
+            />
+            <input
+              type="text"
+              value={newExampleEn}
+              onChange={(e) => setNewExampleEn(e.target.value)}
+              placeholder="Example translation EN (optional)"
+              className="search-input"
+              style={{ padding: '8px 12px', fontSize: '12.5px' }}
+            />
+          </div>
+
+          {addError && (
+            <div style={{ fontSize: '12px', color: '#fca5a5' }}>{addError}</div>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => setShowAddForm(false)}
+              style={{ padding: '7px 14px', borderRadius: '8px', background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', fontSize: '12.5px', cursor: 'pointer' }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              style={{ padding: '7px 16px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.25)', border: '1px solid rgba(16, 185, 129, 0.5)', color: '#6ee7b7', fontSize: '12.5px', fontWeight: '700', cursor: 'pointer' }}
+            >
+              💾 Save Custom Item
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Words list */}
       {filteredWords.length === 0 ? (
@@ -388,6 +636,22 @@ export default function WordList({
                         style={{fontSize: '15px', width: '32px', height: '32px', color: isEditing ? '#38bdf8' : 'var(--text-muted)'}}
                       >
                         ✏️
+                      </button>
+                    )}
+                    {item.isCustom && onDeleteCustomWord && !isAnonymous && (
+                      <button
+                        type="button"
+                        className="sound-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (window.confirm(`Delete custom item "${item.word}"?`)) {
+                            onDeleteCustomWord(item.id);
+                          }
+                        }}
+                        title="Delete custom word"
+                        style={{fontSize: '15px', width: '32px', height: '32px', color: '#fca5a5'}}
+                      >
+                        🗑️
                       </button>
                     )}
                     {onToggleMyList && !isAnonymous && (
@@ -479,6 +743,21 @@ export default function WordList({
 
                 {/* Primary/Secondary Class Badges & Priority Badge */}
                 <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: 'auto', paddingTop: '10px'}}>
+                  {item.isCustom && (
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: '700',
+                        padding: '3px 8px',
+                        borderRadius: '10px',
+                        background: 'rgba(16, 185, 129, 0.18)',
+                        color: '#6ee7b7',
+                        border: '1px solid rgba(16, 185, 129, 0.4)'
+                      }}
+                    >
+                      ✨ Custom
+                    </span>
+                  )}
                   {(activeCategory === 'nouns' || activeCategory === 'verbs' || activeCategory === 'reflexive' || activeCategory === 'chunks' || activeCategory === 'tech') && item.primaryCategory && (
                     <span 
                       style={{
