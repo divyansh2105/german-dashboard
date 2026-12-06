@@ -5,7 +5,8 @@ const ALLOWED_TYPES = new Set([
   'ankii_review_pos',
   'mylist_review_pos',
   'word_edits',
-  'custom_words'
+  'custom_words',
+  'deleted_tech_terms'
 ]);
 const MAX_LIST_ITEMS = 10000;
 const MAX_BODY_BYTES = 512000;

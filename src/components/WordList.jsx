@@ -66,7 +66,10 @@ export default function WordList({
   onResetWordEdit,
   customWords = [],
   onAddCustomWord,
-  onDeleteCustomWord
+  onDeleteCustomWord,
+  deletedTechTerms = [],
+  onDeleteTechTerm,
+  onRestoreTechTerm
 }) {
   const [activeCategory, setActiveCategory] = useState('nouns');
   const [selectedLetter, setSelectedLetter] = useState('all');
@@ -90,16 +93,20 @@ export default function WordList({
   const [newExampleEn, setNewExampleEn] = useState('');
   const [addFeedback, setAddFeedback] = useState('');
   const [addError, setAddError] = useState('');
+  const [lastDeletedTech, setLastDeletedTech] = useState(null);
+
+  const deletedTechTermsSet = useMemo(() => new Set(deletedTechTerms), [deletedTechTerms]);
 
   const allChunks = useMemo(
     () => applyWordEditsToList(mergeCustomWordsIntoList(WORD_CHUNKS_DATA, customWords, 'chunks'), wordEdits),
     [customWords, wordEdits]
   );
 
-  const allTech = useMemo(
-    () => applyWordEditsToList(mergeCustomWordsIntoList(TECH_TERMS_DATA, customWords, 'tech'), wordEdits),
-    [customWords, wordEdits]
-  );
+  const allTech = useMemo(() => {
+    const merged = applyWordEditsToList(mergeCustomWordsIntoList(TECH_TERMS_DATA, customWords, 'tech'), wordEdits);
+    if (deletedTechTermsSet.size === 0) return merged;
+    return merged.filter(item => !deletedTechTermsSet.has(getWordEditKey(item)));
+  }, [customWords, wordEdits, deletedTechTermsSet]);
 
   // Get active word list
   const activeWords = useMemo(() => {
@@ -406,6 +413,33 @@ export default function WordList({
         </div>
       )}
 
+      {activeCategory === 'tech' && lastDeletedTech && (
+        <div style={{ margin: '0 0 14px', padding: '9px 14px', borderRadius: '10px', background: 'rgba(239, 68, 68, 0.14)', border: '1px solid rgba(239, 68, 68, 0.35)', color: '#fecaca', fontSize: '12.5px', fontWeight: '600', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <span>🗑️ Removed <strong>"{lastDeletedTech.word}"</strong> from Tech Terms.</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {!lastDeletedTech.isCustom && onRestoreTechTerm && (
+              <button
+                type="button"
+                onClick={() => {
+                  onRestoreTechTerm(lastDeletedTech.key);
+                  setLastDeletedTech(null);
+                }}
+                style={{ padding: '4px 10px', borderRadius: '7px', background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.28)', color: '#fff', fontSize: '11.5px', fontWeight: '700', cursor: 'pointer' }}
+              >
+                ↩️ Undo
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setLastDeletedTech(null)}
+              style={{ background: 'none', border: 'none', color: '#fecaca', cursor: 'pointer', fontSize: '14px' }}
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
+
       {showAddForm && onAddCustomWord && !isAnonymous && (
         <form
           className="glass-card"
@@ -638,21 +672,41 @@ export default function WordList({
                         ✏️
                       </button>
                     )}
-                    {item.isCustom && onDeleteCustomWord && !isAnonymous && (
+                    {(activeCategory === 'tech' && onDeleteTechTerm && !isAnonymous) ? (
                       <button
                         type="button"
                         className="sound-btn"
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (window.confirm(`Delete custom item "${item.word}"?`)) {
-                            onDeleteCustomWord(item.id);
-                          }
+                          onDeleteTechTerm(item);
+                          setLastDeletedTech({
+                            word: item.word,
+                            key: itemEditKey,
+                            isCustom: Boolean(item.isCustom)
+                          });
                         }}
-                        title="Delete custom word"
+                        title="Delete from Tech Terms"
                         style={{fontSize: '15px', width: '32px', height: '32px', color: '#fca5a5'}}
                       >
                         🗑️
                       </button>
+                    ) : (
+                      item.isCustom && onDeleteCustomWord && !isAnonymous && (
+                        <button
+                          type="button"
+                          className="sound-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (window.confirm(`Delete custom item "${item.word}"?`)) {
+                              onDeleteCustomWord(item.id);
+                            }
+                          }}
+                          title="Delete custom word"
+                          style={{fontSize: '15px', width: '32px', height: '32px', color: '#fca5a5'}}
+                        >
+                          🗑️
+                        </button>
+                      )
                     )}
                     {onToggleMyList && !isAnonymous && (
                       <button 

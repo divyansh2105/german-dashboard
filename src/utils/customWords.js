@@ -1,6 +1,26 @@
 export const CUSTOM_WORDS_STORAGE_KEY = 'b1_custom_words';
+export const DELETED_TECH_TERMS_STORAGE_KEY = 'b1_deleted_tech_terms';
 export const VALID_CUSTOM_CATEGORIES = ['nouns', 'verbs', 'reflexive', 'adjectives', 'connectors', 'chunks', 'tech'];
 const STANDARD_CATEGORIES = ['nouns', 'verbs', 'reflexive', 'adjectives', 'connectors'];
+
+export function loadDeletedTechTerms() {
+  try {
+    const raw = localStorage.getItem(DELETED_TECH_TERMS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(v => typeof v === 'string' && v.trim()) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveDeletedTechTerms(list) {
+  try {
+    localStorage.setItem(DELETED_TECH_TERMS_STORAGE_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+  } catch (e) {
+    console.warn('Could not save deleted tech terms:', e);
+  }
+}
 
 export function loadCustomWords() {
   try {

@@ -2417,5 +2417,407 @@ export const TECH_TERMS_DATA = [
     primaryCategory: "Tech Interview Phrases",
     priority: 6,
     examples: [{ de: "Über Engineering-Blogs und kleine PoCs bleibe ich technisch auf dem neuesten Stand.", en: "Through engineering blogs and small PoCs I stay technically up to date." }]
+  },
+
+  // 11. Everyday Core Tech Verbs & IT Basics (50)
+  {
+    word: "aktualisieren",
+    meaning: "to update / refresh",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Wir müssen die Abhängigkeiten regelmäßig aktualisieren, um Sicherheitslücken zu schließen.", en: "We have to update the dependencies regularly to close security vulnerabilities." }]
+  },
+  {
+    word: "herunterladen",
+    meaning: "to download",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Der Client kann den Bericht direkt als PDF herunterladen.", en: "The client can download the report directly as a PDF." }]
+  },
+  {
+    word: "hochladen",
+    meaning: "to upload",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Beim Hochladen großer Dateien nutzen wir eine direkte S3-URL.", en: "When uploading large files, we use a direct S3 URL." }]
+  },
+  {
+    word: "speichern",
+    meaning: "to save / store",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Die Konfiguration wird verschlüsselt in der Datenbank gespeichert.", en: "The configuration is stored encrypted in the database." }]
+  },
+  {
+    word: "löschen",
+    meaning: "to delete / remove",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Alte Cache-Einträge werden nach zehn Minuten automatisch gelöscht.", en: "Old cache entries are automatically deleted after ten minutes." }]
+  },
+  {
+    word: "einrichten",
+    meaning: "to set up / configure",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Ich habe eine CI-Pipeline für automatische Tests eingerichtet.", en: "I set up a CI pipeline for automated tests." }]
+  },
+  {
+    word: "sich anmelden",
+    meaning: "to log in / sign in",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Benutzer können sich über Single Sign-On im Portal anmelden.", en: "Users can log in to the portal via Single Sign-On." }]
+  },
+  {
+    word: "sich abmelden",
+    meaning: "to log out / sign out",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Beim Abmelden wird das Sitzungs-Token sofort ungültig gemacht.", en: "When logging out, the session token is immediately invalidated." }]
+  },
+  {
+    word: "neu starten",
+    meaning: "to restart / reboot",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Nach der Konfigurationsänderung mussten wir den Dienst neu starten.", en: "After the configuration change, we had to restart the service." }]
+  },
+  {
+    word: "abstürzen",
+    meaning: "to crash",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Bei einem Null-Pointer ist der Worker-Prozess abgestürzt.", en: "The worker process crashed on a null pointer." }]
+  },
+  {
+    word: "ausführen",
+    meaning: "to execute / run",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Das Skript wird jede Nacht automatisch per Cronjob ausgeführt.", en: "The script is executed automatically every night via cron job." }]
+  },
+  {
+    word: "überprüfen",
+    meaning: "to check / verify",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Vor dem Deployment überprüfen wir alle Eingaben im Backend.", en: "Before deployment, we verify all inputs on the backend." }]
+  },
+  {
+    word: "verbinden",
+    meaning: "to connect",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Der Dienst verbindet sich über TLS mit dem Message Broker.", en: "The service connects to the message broker over TLS." }]
+  },
+  {
+    word: "trennen",
+    meaning: "to disconnect / separate",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Wir haben die Lese- und Schreiblogik sauber voneinander getrennt.", en: "We cleanly separated the read and write logic from each other." }]
+  },
+  {
+    word: "sichern",
+    meaning: "to back up / secure",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Vor der Migration haben wir alle Produktionsdaten gesichert.", en: "Before the migration, we backed up all production data." }]
+  },
+  {
+    word: "wiederherstellen",
+    meaning: "to restore / recover",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Im Notfall lässt sich der Zustand aus dem Snapshot wiederherstellen.", en: "In an emergency, the state can be restored from the snapshot." }]
+  },
+  {
+    word: "verschlüsseln",
+    meaning: "to encrypt",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Sensible Kundendaten werden sowohl im Ruhezustand als auch bei der Übertragung verschlüsselt.", en: "Sensitive customer data is encrypted both at rest and in transit." }]
+  },
+  {
+    word: "abrufen",
+    meaning: "to fetch / retrieve",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Das Frontend ruft die aktuellen Daten über einen REST-Endpunkt ab.", en: "The frontend fetches the latest data via a REST endpoint." }]
+  },
+  {
+    word: "verarbeiten",
+    meaning: "to process",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Die Queue verarbeitet bis zu tausend Nachrichten pro Sekunde.", en: "The queue processes up to a thousand messages per second." }]
+  },
+  {
+    word: "weiterleiten",
+    meaning: "to forward / redirect",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Der Load Balancer leitet Anfragen an gesunde Instanzen weiter.", en: "The load balancer forwards requests to healthy instances." }]
+  },
+  {
+    word: "freigeben",
+    meaning: "to release / share / approve",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Nach dem Code-Review wurde der Pull Request für das Release freigegeben.", en: "After the code review, the pull request was approved for release." }]
+  },
+  {
+    word: "überschreiben",
+    meaning: "to overwrite",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Durch einen Idempotenzschlüssel verhindern wir, dass alte Events neue Daten überschreiben.", en: "With an idempotency key we prevent old events from overwriting new data." }]
+  },
+  {
+    word: "abbrechen",
+    meaning: "to cancel / abort",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Wenn die Anfrage zu lange dauert, bricht ein Timeout den Vorgang ab.", en: "If the request takes too long, a timeout aborts the operation." }]
+  },
+  {
+    word: "einfügen",
+    meaning: "to insert / paste",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Beim Einfügen neuer Datensätze prüfen wir zuerst auf Duplikate.", en: "When inserting new records, we first check for duplicates." }]
+  },
+  {
+    word: "ersetzen",
+    meaning: "to replace",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Wir haben das langsame Polling durch WebSockets ersetzt.", en: "We replaced slow polling with WebSockets." }]
+  },
+  {
+    word: "synchronisieren",
+    meaning: "to synchronize / sync",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Die mobile App synchronisiert lokale Änderungen im Hintergrund mit dem Server.", en: "The mobile app syncs local changes with the server in the background." }]
+  },
+  {
+    word: "installieren",
+    meaning: "to install",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Auf dem Build-Server mussten wir zuerst eine neuere Node-Version installieren.", en: "On the build server we first had to install a newer Node version." }]
+  },
+  {
+    word: "konfigurieren",
+    meaning: "to configure",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Die Timeouts lassen sich über Umgebungsvariablen flexibel konfigurieren.", en: "The timeouts can be configured flexibly via environment variables." }]
+  },
+  {
+    word: "kompilieren",
+    meaning: "to compile",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Wir haben den C++-Code für zwei verschiedene Linux-Ziele kompiliert.", en: "We compiled the C++ code for two different Linux targets." }]
+  },
+  {
+    word: "implementieren",
+    meaning: "to implement",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Ich habe das Caching zuerst als schlanken Prototyp implementiert.", en: "I first implemented the caching as a lean prototype." }]
+  },
+  {
+    word: "die Datei, -en",
+    meaning: "file",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Alle Einstellungen liegen in einer zentralen Konfigurationsdatei.", en: "All settings are stored in a central configuration file." }]
+  },
+  {
+    word: "der Ordner, -",
+    meaning: "folder",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Die Komponenten sind thematisch in klaren Ordnern strukturiert.", en: "The components are structured by topic in clear folders." }]
+  },
+  {
+    word: "das Verzeichnis, -se",
+    meaning: "directory",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Das Build-Skript schreibt alle Artefakte ins Output-Verzeichnis.", en: "The build script writes all artifacts into the output directory." }]
+  },
+  {
+    word: "die Einstellung, -en",
+    meaning: "setting / configuration",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Diese Einstellung können Admins direkt im Dashboard anpassen.", en: "Admins can adjust this setting directly in the dashboard." }]
+  },
+  {
+    word: "die Fehlermeldung, -en",
+    meaning: "error message",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Eine klare Fehlermeldung hilft dem Nutzer sofort weiter.", en: "A clear error message immediately helps the user move forward." }]
+  },
+  {
+    word: "die Anwendung, -en",
+    meaning: "application / app",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Die Webanwendung lädt dank Code-Splitting deutlich schneller.", en: "The web application loads significantly faster thanks to code splitting." }]
+  },
+  {
+    word: "das Benutzerkonto, -konten",
+    meaning: "user account",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Jedes Benutzerkonto ist durch Zwei-Faktor-Authentifizierung geschützt.", en: "Every user account is protected by two-factor authentication." }]
+  },
+  {
+    word: "die Zugriffsrechte (Pl.)",
+    meaning: "access permissions / rights",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Wir vergeben Zugriffsrechte strikt nach Rollen.", en: "We assign access permissions strictly by role." }]
+  },
+  {
+    word: "das Passwort, -¨er",
+    meaning: "password",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Passwörter werden niemals im Klartext gespeichert, sondern gehasht.", en: "Passwords are never stored in plain text, only hashed." }]
+  },
+  {
+    word: "die Sicherung, -en",
+    meaning: "backup",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Wir erstellen täglich eine automatische Sicherung der Datenbank.", en: "We create an automatic backup of the database every day." }]
+  },
+  {
+    word: "die Wartung, -en",
+    meaning: "maintenance",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Durch saubere Module bleibt der Aufwand für die Wartung gering.", en: "Thanks to clean modules, maintenance effort stays low." }]
+  },
+  {
+    word: "die Störung, -en",
+    meaning: "malfunction / disruption",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Bei einer Störung im Zahlungsdienst schlägt sofort ein Alert an.", en: "When there is a disruption in the payment service, an alert triggers immediately." }]
+  },
+  {
+    word: "der Ausfall, -¨e",
+    meaning: "outage / downtime",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Durch Multi-Region-Failover vermeiden wir längere Ausfälle.", en: "With multi-region failover we avoid longer outages." }]
+  },
+  {
+    word: "die Verbindung, -en",
+    meaning: "connection",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Wenn die Verbindung abbricht, versucht der Client einen automatischen Reconnect.", en: "If the connection drops, the client attempts an automatic reconnect." }]
+  },
+  {
+    word: "der Speicher, -",
+    meaning: "memory / storage",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Streaming verhindert, dass große Dateien den gesamten Speicher blockieren.", en: "Streaming prevents large files from blocking the entire memory." }]
+  },
+  {
+    word: "die Leistung",
+    meaning: "performance",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Nach der Index-Optimierung hat sich die Leistung der Abfrage verdreifacht.", en: "After index optimization, query performance tripled." }]
+  },
+  {
+    word: "die Aktualisierung, -en",
+    meaning: "update",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Die Aktualisierung läuft im Hintergrund ohne Ausfallzeit.", en: "The update runs in the background with zero downtime." }]
+  },
+  {
+    word: "der Verlauf",
+    meaning: "history / log",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Im Verlauf sieht man genau, welche Änderungen wann deployed wurden.", en: "In the history you can see exactly which changes were deployed when." }]
+  },
+  {
+    word: "die Vorlage, -n",
+    meaning: "template",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Für neue Microservices nutzen wir eine einheitliche Service-Vorlage.", en: "For new microservices we use a standardized service template." }]
+  },
+  {
+    word: "der Entwurf, -¨e",
+    meaning: "draft",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Ich habe zuerst einen groben Architektur-Entwurf im Team geteilt.", en: "I first shared a rough architecture draft with the team." }]
   }
 ];

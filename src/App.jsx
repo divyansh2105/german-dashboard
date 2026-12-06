@@ -25,7 +25,9 @@ import {
   loadCustomWords,
   saveCustomWords,
   normalizeCustomWord,
-  mergeCustomWordsIntoVocabData
+  mergeCustomWordsIntoVocabData,
+  loadDeletedTechTerms,
+  saveDeletedTechTerms
 } from './utils/customWords';
 
 function App() {
@@ -47,6 +49,11 @@ function App() {
   useEffect(() => {
     customWordsRef.current = customWords;
   }, [customWords]);
+  const [deletedTechTerms, setDeletedTechTerms] = useState(() => loadDeletedTechTerms());
+  const deletedTechTermsRef = useRef(deletedTechTerms);
+  useEffect(() => {
+    deletedTechTermsRef.current = deletedTechTerms;
+  }, [deletedTechTerms]);
   const [wordEdits, setWordEdits] = useState(() => loadWordEdits());
   const wordEditsRef = useRef(wordEdits);
   useEffect(() => {
@@ -840,6 +847,50 @@ function App() {
     }
   };
 
+  const syncDeletedTechTermsWithCloud = async (codeVal, forceList) => {
+    const cleanCode = (codeVal || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!cleanCode || cleanCode.length < 3) return;
+    try {
+      if (Array.isArray(forceList)) {
+        setDeletedTechTerms(forceList);
+        saveDeletedTechTerms(forceList);
+        await fetch(`/api/sync?code=${cleanCode}&type=deleted_tech_terms`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(forceList)
+        });
+        return;
+      }
+
+      const res = await fetch(`/api/sync?code=${cleanCode}&type=deleted_tech_terms&t=${Date.now()}`, { cache: 'no-store' });
+      const cloudArr = res.ok ? await res.json() : [];
+      const localArr = Array.isArray(deletedTechTermsRef.current) ? deletedTechTermsRef.current : [];
+      const cloudSet = new Set(Array.isArray(cloudArr) ? cloudArr.filter(v => typeof v === 'string' && v.trim()) : []);
+      const unionSet = new Set(cloudSet);
+      let cloudNeedsUpdate = false;
+      localArr.forEach(k => {
+        if (typeof k === 'string' && k.trim() && !cloudSet.has(k)) {
+          unionSet.add(k);
+          cloudNeedsUpdate = true;
+        }
+      });
+
+      const mergedList = Array.from(unionSet);
+      setDeletedTechTerms(mergedList);
+      saveDeletedTechTerms(mergedList);
+
+      if (cloudNeedsUpdate) {
+        await fetch(`/api/sync?code=${cleanCode}&type=deleted_tech_terms`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(mergedList)
+        });
+      }
+    } catch (err) {
+      console.warn('Cloud deleted tech terms sync error:', err);
+    }
+  };
+
   // Initial cloud sync on load
   useEffect(() => {
     if (syncCode) {
@@ -850,6 +901,7 @@ function App() {
       syncMyListReviewPositionWithCloud(syncCode);
       syncWordEditsWithCloud(syncCode);
       syncCustomWordsWithCloud(syncCode);
+      syncDeletedTechTermsWithCloud(syncCode);
     }
 
     // Try loading local backup from project directory if deletedWords is empty on mount
@@ -1254,6 +1306,34 @@ function App() {
     saveCustomWords(nextList);
     if (syncCode && syncCode.trim().length >= 3) {
       syncCustomWordsWithCloud(syncCode, nextList);
+    }
+  }, [syncCode]);
+
+  const handleDeleteTechTerm = useCallback((item) => {
+    if (!item) return;
+    if (item.isCustom && item.id) {
+      handleDeleteCustomWord(item.id);
+      return;
+    }
+    const key = getWordEditKey(item);
+    if (!key) return;
+    const current = deletedTechTermsRef.current || [];
+    if (current.includes(key)) return;
+    const nextList = [...current, key];
+    setDeletedTechTerms(nextList);
+    saveDeletedTechTerms(nextList);
+    if (syncCode && syncCode.trim().length >= 3) {
+      syncDeletedTechTermsWithCloud(syncCode, nextList);
+    }
+  }, [syncCode, handleDeleteCustomWord]);
+
+  const handleRestoreTechTerm = useCallback((wordKey) => {
+    if (!wordKey) return;
+    const nextList = (deletedTechTermsRef.current || []).filter(k => k !== wordKey);
+    setDeletedTechTerms(nextList);
+    saveDeletedTechTerms(nextList);
+    if (syncCode && syncCode.trim().length >= 3) {
+      syncDeletedTechTermsWithCloud(syncCode, nextList);
     }
   }, [syncCode]);
 
@@ -2433,6 +2513,9 @@ function App() {
             customWords={customWords}
             onAddCustomWord={handleAddCustomWord}
             onDeleteCustomWord={handleDeleteCustomWord}
+            deletedTechTerms={deletedTechTerms}
+            onDeleteTechTerm={handleDeleteTechTerm}
+            onRestoreTechTerm={handleRestoreTechTerm}
           />
         )}
         {activeTab === 'practice' && <Flashcards vocabData={vocabData} onReview={handleReviewWord} />}
@@ -2456,6 +2539,7 @@ function App() {
                 syncDeletedWithCloud(clean);
                 syncReviewPositionWithCloud(clean);
                 syncCustomWordsWithCloud(clean);
+                syncDeletedTechTermsWithCloud(clean);
               } else {
                 localStorage.removeItem('b1_sync_code');
               }
@@ -2467,7 +2551,8 @@ function App() {
                 syncDeletedWithCloud(codeToUse),
                 syncWithCloud(codeToUse),
                 syncReviewPositionWithCloud(codeToUse),
-                syncCustomWordsWithCloud(codeToUse)
+                syncCustomWordsWithCloud(codeToUse),
+                syncDeletedTechTermsWithCloud(codeToUse)
               ]);
               return delRes;
             }}
@@ -2477,6 +2562,7 @@ function App() {
             onUpdateReviewPosition={handleUpdateReviewPosition}
             wordEdits={wordEdits}
             customWords={customWords}
+            deletedTechTerms={deletedTechTerms}
           />
         )}
         {activeTab === 'verb-tenses' && (

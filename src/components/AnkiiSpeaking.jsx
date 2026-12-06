@@ -3,7 +3,7 @@ import { exportBackupFile, chooseBackupDirectory } from '../utils/backupStorage'
 import { wakeLockManager } from '../utils/wakeLockManager';
 import { WORD_CHUNKS_DATA } from '../data/wordChunksData';
 import { TECH_TERMS_DATA } from '../data/techTermsData';
-import { applyWordEditsToList } from '../utils/wordEdits';
+import { applyWordEditsToList, getWordEditKey } from '../utils/wordEdits';
 import { mergeCustomWordsIntoList } from '../utils/customWords';
 
 // Helpers for clean TTS text extraction
@@ -68,16 +68,19 @@ export default function AnkiiSpeaking({
   reviewPosition,
   onUpdateReviewPosition,
   wordEdits = {},
-  customWords = []
+  customWords = [],
+  deletedTechTerms = []
 }) {
+  const deletedTechTermsSet = useMemo(() => new Set(deletedTechTerms), [deletedTechTerms]);
   const editedChunksData = useMemo(
     () => applyWordEditsToList(mergeCustomWordsIntoList(WORD_CHUNKS_DATA, customWords, 'chunks'), wordEdits),
     [customWords, wordEdits]
   );
-  const editedTechTermsData = useMemo(
-    () => applyWordEditsToList(mergeCustomWordsIntoList(TECH_TERMS_DATA, customWords, 'tech'), wordEdits),
-    [customWords, wordEdits]
-  );
+  const editedTechTermsData = useMemo(() => {
+    const merged = applyWordEditsToList(mergeCustomWordsIntoList(TECH_TERMS_DATA, customWords, 'tech'), wordEdits);
+    if (deletedTechTermsSet.size === 0) return merged;
+    return merged.filter(item => !deletedTechTermsSet.has(getWordEditKey(item)));
+  }, [customWords, wordEdits, deletedTechTermsSet]);
   // Pre-session filter state
   const [priorityFilters, setPriorityFilters] = useState([1]); // Only High (1) by default
   const [selectedCategory, setSelectedCategory] = useState('all');
