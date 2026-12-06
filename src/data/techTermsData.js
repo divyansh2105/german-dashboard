@@ -299,30 +299,6 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Die Entkopplung über Kafka verhindert Kettenausfälle zwischen Microservices.", en: "Decoupling via Kafka prevents cascading failures between microservices." }]
   },
   {
-    word: "der Schutzschalter",
-    meaning: "circuit breaker",
-    category: "tech",
-    primaryCategory: "Architecture & Distributed Systems",
-    priority: 6,
-    examples: [{ de: "Ein Schutzschalter leitete fehlerhafte QuoteMedia-Anfragen auf unseren Redis-Cache um.", en: "A circuit breaker routed failing QuoteMedia requests to our Redis cache." }]
-  },
-  {
-    word: "die kontrollierte Herabstufung",
-    meaning: "graceful degradation",
-    category: "tech",
-    primaryCategory: "Architecture & Distributed Systems",
-    priority: 6,
-    examples: [{ de: "Durch kontrollierte Herabstufung sah der Nutzer alte Preise statt einer Fehlermeldung.", en: "Through graceful degradation, users saw cached prices instead of an error screen." }]
-  },
-  {
-    word: "die Warteschlange für unzustellbare Nachrichten",
-    meaning: "dead letter queue (DLQ)",
-    category: "tech",
-    primaryCategory: "Architecture & Distributed Systems",
-    priority: 6,
-    examples: [{ de: "Nach mehreren Fehlversuchen landet die Nachricht automatisch in der DLQ.", en: "After several failed retries, the message automatically lands in the DLQ." }]
-  },
-  {
     word: "die Lastspitze",
     meaning: "traffic spike",
     category: "tech",
@@ -363,68 +339,12 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Mit asynchronen Workern konnten wir den Durchsatz deutlich steigern.", en: "With asynchronous workers we were able to increase throughput significantly." }]
   },
   {
-    word: "die konsistente Hashverteilung",
-    meaning: "consistent hashing",
-    category: "tech",
-    primaryCategory: "Architecture & Distributed Systems",
-    priority: 6,
-    examples: [{ de: "Konsistente Hashverteilung minimiert Cache-Fehltreffer beim Skalieren von Knoten.", en: "Consistent hashing minimizes cache misses when scaling nodes." }]
-  },
-  {
-    word: "die letztendliche Konsistenz",
-    meaning: "eventual consistency",
-    category: "tech",
-    primaryCategory: "Architecture & Distributed Systems",
-    priority: 6,
-    examples: [{ de: "Für Analysedaten reicht oft eine letztendliche Konsistenz völlig aus.", en: "For analytics data, eventual consistency is often completely sufficient." }]
-  },
-  {
-    word: "die Mandantenfähigkeit",
-    meaning: "multi-tenancy / co-residency",
-    category: "tech",
-    primaryCategory: "Architecture & Distributed Systems",
-    priority: 6,
-    examples: [{ de: "Für Multi-Product-Co-Residency musste unsere API strikte Mandantenfähigkeit unterstützen.", en: "For multi-product co-residency, our API had to support strict multi-tenancy." }]
-  },
-  {
-    word: "der Einzelpunkt des Versagens",
-    meaning: "single point of failure",
-    category: "tech",
-    primaryCategory: "Architecture & Distributed Systems",
-    priority: 6,
-    examples: [{ de: "Eine synchrone Abhängigkeit von einem Drittanbieter ist ein Einzelpunkt des Versagens.", en: "A synchronous dependency on a third-party provider is a single point of failure." }]
-  },
-  {
-    word: "die kaskadierende Zeitüberschreitung",
-    meaning: "cascading timeout",
-    category: "tech",
-    primaryCategory: "Architecture & Distributed Systems",
-    priority: 6,
-    examples: [{ de: "Langsame Antworten führten im REST-Test sofort zu kaskadierenden Zeitüberschreitungen.", en: "Slow responses immediately led to cascading timeouts in the REST test." }]
-  },
-  {
     word: "die horizontale Skalierung",
     meaning: "horizontal scaling",
     category: "tech",
     primaryCategory: "Architecture & Distributed Systems",
     priority: 6,
     examples: [{ de: "Zustandslose Dienste ermöglichen eine einfache horizontale Skalierung.", en: "Stateless services enable simple horizontal scaling." }]
-  },
-  {
-    word: "der Gegenstau",
-    meaning: "backpressure",
-    category: "tech",
-    primaryCategory: "Architecture & Distributed Systems",
-    priority: 6,
-    examples: [{ de: "Eine Queue schützt die Datenbank vor Gegenstau bei plötzlichen Anfragespitzen.", en: "A queue protects the database from backpressure during sudden request spikes." }]
-  },
-  {
-    word: "die exponentielle Wartezeit",
-    meaning: "exponential backoff",
-    category: "tech",
-    primaryCategory: "Architecture & Distributed Systems",
-    priority: 6,
-    examples: [{ de: "Bei 500-Fehlern nutzt der Worker eine exponentielle Wartezeit vor dem nächsten Versuch.", en: "On 500 errors the worker uses exponential backoff before the next retry." }]
   },
   {
     word: "der Microservice",
@@ -435,36 +355,12 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Jeder Microservice besitzt bei uns eine eigene Datenhoheit und klare Schnittstelle.", en: "Each microservice in our setup has its own data ownership and clear interface." }]
   },
   {
-    word: "die Ereignisschleife",
-    meaning: "event loop",
-    category: "tech",
-    primaryCategory: "Architecture & Distributed Systems",
-    priority: 6,
-    examples: [{ de: "CPU-intensive Aufgaben dürfen die Ereignisschleife in Node.js nicht blockieren.", en: "CPU-intensive tasks must not block the event loop in Node.js." }]
-  },
-  {
     word: "der Arbeitsthread",
     meaning: "worker thread",
     category: "tech",
     primaryCategory: "Architecture & Distributed Systems",
     priority: 6,
     examples: [{ de: "Schwere Berechnungen lagern wir in einen separaten Arbeitsthread aus.", en: "We offload heavy computations to a separate worker thread." }]
-  },
-  {
-    word: "der Rückfallwert",
-    meaning: "fallback value",
-    category: "tech",
-    primaryCategory: "Architecture & Distributed Systems",
-    priority: 6,
-    examples: [{ de: "Redis lieferte den letzten gültigen Kurs als sicheren Rückfallwert.", en: "Redis served the last valid quote as a safe fallback value." }]
-  },
-  {
-    word: "die Zwischenspeicherung",
-    meaning: "caching",
-    category: "tech",
-    primaryCategory: "Architecture & Distributed Systems",
-    priority: 6,
-    examples: [{ de: "Durch serverseitige Zwischenspeicherung haben wir die Aktiencharts deutlich beschleunigt.", en: "Through server-side caching we significantly sped up the stock charts." }]
   },
   {
     word: "die Schnittstelle",
@@ -501,60 +397,12 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Bei hoher Nebenläufigkeit brauchen Finanzrouten eine strikte Sperrlogik.", en: "Under high concurrency, financial routes need strict locking logic." }]
   },
   {
-    word: "die Wettlaufsituation",
-    meaning: "race condition",
-    category: "tech",
-    primaryCategory: "Backend, APIs & Concurrency",
-    priority: 6,
-    examples: [{ de: "Ohne Redis Redlock führte doppeltes Klicken zu einer Wettlaufsituation beim Kontostand.", en: "Without Redis Redlock, double clicking caused a race condition on the account balance." }]
-  },
-  {
-    word: "die verteilte Sperre",
-    meaning: "distributed lock",
-    category: "tech",
-    primaryCategory: "Backend, APIs & Concurrency",
-    priority: 6,
-    examples: [{ de: "Die verteilte Sperre auf der Account-ID kostete nur zwei Millisekunden Latenz.", en: "The distributed lock on the account ID added only two milliseconds of latency." }]
-  },
-  {
     word: "die Idempotenz",
     meaning: "idempotency",
     category: "tech",
     primaryCategory: "Backend, APIs & Concurrency",
     priority: 6,
     examples: [{ de: "Durch Idempotenz wurden doppelte Einzahlungen bei erneutem Datei-Upload verhindert.", en: "Through idempotency, duplicate deposits on file re-upload were prevented." }]
-  },
-  {
-    word: "der Idempotenzschlüssel",
-    meaning: "idempotency key",
-    category: "tech",
-    primaryCategory: "Backend, APIs & Concurrency",
-    priority: 6,
-    examples: [{ de: "Jede Transaktion erhielt einen eindeutigen Idempotenzschlüssel pro Konto und Tag.", en: "Each transaction received a unique idempotency key per account and day." }]
-  },
-  {
-    word: "die Datenladung",
-    meaning: "payload",
-    category: "tech",
-    primaryCategory: "Backend, APIs & Concurrency",
-    priority: 6,
-    examples: [{ de: "Mit GraphQL und DataLoader haben wir die Datenladung um 60 Prozent verkleinert.", en: "With GraphQL and DataLoader we reduced payload size by 60 percent." }]
-  },
-  {
-    word: "die Überabfrage",
-    meaning: "over-fetching",
-    category: "tech",
-    primaryCategory: "Backend, APIs & Concurrency",
-    priority: 6,
-    examples: [{ de: "GraphQL löst das Problem der Überabfrage bei komplexen Client-Ansichten.", en: "GraphQL solves the problem of over-fetching in complex client views." }]
-  },
-  {
-    word: "das N+1-Abfrageproblem",
-    meaning: "N+1 query problem",
-    category: "tech",
-    primaryCategory: "Backend, APIs & Concurrency",
-    priority: 6,
-    examples: [{ de: "DataLoader bündelt Anfragen und beseitigt das N+1-Abfrageproblem.", en: "DataLoader batches requests and eliminates the N+1 query problem." }]
   },
   {
     word: "die Stapelverarbeitung",
@@ -579,22 +427,6 @@ export const TECH_TERMS_DATA = [
     primaryCategory: "Backend, APIs & Concurrency",
     priority: 6,
     examples: [{ de: "Blockierende Aufrufe haben im Lasttest sofort den gesamten Thread-Pool erschöpft.", en: "Blocking calls immediately exhausted the entire thread pool in the load test." }]
-  },
-  {
-    word: "die Prozess-Erzeugung",
-    meaning: "process spawning",
-    category: "tech",
-    primaryCategory: "Backend, APIs & Concurrency",
-    priority: 6,
-    examples: [{ de: "Ständige Prozess-Erzeugung im Betriebssystem war zehnmal langsamer als ein Cache.", en: "Repeated OS process spawning was ten times slower than a cache." }]
-  },
-  {
-    word: "das Singleton-Muster",
-    meaning: "singleton pattern",
-    category: "tech",
-    primaryCategory: "Backend, APIs & Concurrency",
-    priority: 6,
-    examples: [{ de: "Ein Singleton im Arbeitsspeicher hält den Lizenzstatus ohne Festplattenzugriff bereit.", en: "An in-memory singleton keeps the license state ready without disk access." }]
   },
   {
     word: "der Web-Hook",
@@ -635,22 +467,6 @@ export const TECH_TERMS_DATA = [
     primaryCategory: "Backend, APIs & Concurrency",
     priority: 6,
     examples: [{ de: "Nach dem Prinzip der minimalen Rechte beantragte ich nur Lesezugriff für SharePoint.", en: "Following the principle of least privilege, I requested read-only access for SharePoint." }]
-  },
-  {
-    word: "die Vorabanfrage",
-    meaning: "CORS preflight request",
-    category: "tech",
-    primaryCategory: "Backend, APIs & Concurrency",
-    priority: 6,
-    examples: [{ de: "Der Browser sendet vor geschützten POST-Aufrufen eine OPTIONS-Vorabanfrage.", en: "The browser sends an OPTIONS preflight request before protected POST calls." }]
-  },
-  {
-    word: "die Zustandslosigkeit",
-    meaning: "statelessness",
-    category: "tech",
-    primaryCategory: "Backend, APIs & Concurrency",
-    priority: 6,
-    examples: [{ de: "Zustandslosigkeit vereinfacht das Verteilen von Anfragen auf mehrere Server.", en: "Statelessness simplifies distributing requests across multiple servers." }]
   },
   {
     word: "die Serialisierung",
@@ -709,14 +525,6 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Nicht geschlossene Event-Listener können in Node.js zu einem Speicherleck führen.", en: "Unclosed event listeners can lead to a memory leak in Node.js." }]
   },
   {
-    word: "die Statusmeldung 202",
-    meaning: "202 Accepted status",
-    category: "tech",
-    primaryCategory: "Backend, APIs & Concurrency",
-    priority: 6,
-    examples: [{ de: "Die API antwortet sofort mit Status 202, während der Worker im Hintergrund läuft.", en: "The API responds immediately with status 202 while the worker runs in the background." }]
-  },
-  {
     word: "die Abwärtskompatibilität",
     meaning: "backward compatibility",
     category: "tech",
@@ -743,14 +551,6 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Ein zusammengesetzter Index auf Konto und Datum machte die Suche sofort schneller.", en: "A composite index on account and date made the lookup immediately faster." }]
   },
   {
-    word: "die Indexselektivität",
-    meaning: "index selectivity",
-    category: "tech",
-    primaryCategory: "Databases, Data Pipelines & FinTech",
-    priority: 6,
-    examples: [{ de: "Eine hohe Indexselektivität hilft dem Abfrageplaner, Zeilen schnell zu filtern.", en: "High index selectivity helps the query planner filter rows quickly." }]
-  },
-  {
     word: "die atomare Transaktion",
     meaning: "atomic transaction",
     category: "tech",
@@ -767,22 +567,6 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Eine eindeutige Einschränkung in PostgreSQL schützte vor doppelten Abrechnungen.", en: "A unique constraint in PostgreSQL protected against duplicate settlements." }]
   },
   {
-    word: "die Sperrkonkurrenz",
-    meaning: "lock contention",
-    category: "tech",
-    primaryCategory: "Databases, Data Pipelines & FinTech",
-    priority: 6,
-    examples: [{ de: "Zu viele Zeilensperren verursachten starke Sperrkonkurrenz in der Datenbank.", en: "Too many row locks caused heavy lock contention in the database." }]
-  },
-  {
-    word: "der Verbindungspool",
-    meaning: "connection pool",
-    category: "tech",
-    primaryCategory: "Databases, Data Pipelines & FinTech",
-    priority: 6,
-    examples: [{ de: "Während des Vorfalls war unser Verbindungspool komplett gesund und nicht ausgelastet.", en: "During the incident our connection pool was completely healthy and not saturated." }]
-  },
-  {
     word: "die Datenintegrität",
     meaning: "data integrity",
     category: "tech",
@@ -797,14 +581,6 @@ export const TECH_TERMS_DATA = [
     primaryCategory: "Databases, Data Pipelines & FinTech",
     priority: 6,
     examples: [{ de: "Das FinOps-Team war für die tägliche Abwicklung der Depotüberträge zuständig.", en: "The FinOps team was responsible for the daily settlement of portfolio transfers." }]
-  },
-  {
-    word: "der Depotübertrag",
-    meaning: "portfolio transfer-in",
-    category: "tech",
-    primaryCategory: "Databases, Data Pipelines & FinTech",
-    priority: 6,
-    examples: [{ de: "Ich habe die Engine für asynchrone Depotüberträge bei MogoTrade entwickelt.", en: "I built the engine for asynchronous portfolio transfer-ins at MogoTrade." }]
   },
   {
     word: "die Abstimmung",
@@ -839,22 +615,6 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Jede Schemamigration wird zuerst in der Staging-Umgebung getestet.", en: "Every schema migration is first tested in the staging environment." }]
   },
   {
-    word: "der Ausführungsplan",
-    meaning: "query execution plan (EXPLAIN)",
-    category: "tech",
-    primaryCategory: "Databases, Data Pipelines & FinTech",
-    priority: 6,
-    examples: [{ de: "Mit EXPLAIN ANALYZE habe ich den Ausführungsplan der langsamen Abfrage geprüft.", en: "With EXPLAIN ANALYZE I inspected the execution plan of the slow query." }]
-  },
-  {
-    word: "die vollständige Tabellensuche",
-    meaning: "full table scan",
-    category: "tech",
-    primaryCategory: "Databases, Data Pipelines & FinTech",
-    priority: 6,
-    examples: [{ de: "Ein fehlender Index zwang PostgreSQL zu einer teuren vollständigen Tabellensuche.", en: "A missing index forced PostgreSQL into an expensive full table scan." }]
-  },
-  {
     word: "die Partitionierung",
     meaning: "partitioning / sharding",
     category: "tech",
@@ -887,14 +647,6 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Zwei parallele Requests hätten fast zu einem negativen Kontostand geführt.", en: "Two parallel requests almost led to a negative account balance." }]
   },
   {
-    word: "die Doppelbuchung",
-    meaning: "double posting / duplicate entry",
-    category: "tech",
-    primaryCategory: "Databases, Data Pipelines & FinTech",
-    priority: 6,
-    examples: [{ de: "Unser System verhinderte jede Doppelbuchung beim erneuten Hochladen.", en: "Our system prevented any double posting upon re-upload." }]
-  },
-  {
     word: "der Prüfpfad",
     meaning: "audit trail",
     category: "tech",
@@ -917,14 +669,6 @@ export const TECH_TERMS_DATA = [
     primaryCategory: "Databases, Data Pipelines & FinTech",
     priority: 6,
     examples: [{ de: "In MongoDB nutzen wir die Aggregationspipeline für komplexe Auswertungen.", en: "In MongoDB we use the aggregation pipeline for complex analytics." }]
-  },
-  {
-    word: "der Partitionsschlüssel",
-    meaning: "partition key (DynamoDB)",
-    category: "tech",
-    primaryCategory: "Databases, Data Pipelines & FinTech",
-    priority: 6,
-    examples: [{ de: "Ein gut gewählter Partitionsschlüssel vermeidet Hot-Partitions in DynamoDB.", en: "A well-chosen partition key avoids hot partitions in DynamoDB." }]
   },
   {
     word: "die Transaktionssicherheit",
@@ -985,22 +729,6 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Durch Code-Splitting sank unsere JavaScript-Paketgröße um 30 Prozent.", en: "Through code-splitting our JavaScript bundle size dropped by 30 percent." }]
   },
   {
-    word: "das verzögerte Laden",
-    meaning: "lazy loading",
-    category: "tech",
-    primaryCategory: "Frontend, React & Performance",
-    priority: 6,
-    examples: [{ de: "Mit verzögertem Laden werden schwere Diagramm-Komponenten erst bei Bedarf geladen.", en: "With lazy loading, heavy chart components are only loaded when needed." }]
-  },
-  {
-    word: "die Code-Aufteilung",
-    meaning: "code splitting",
-    category: "tech",
-    primaryCategory: "Frontend, React & Performance",
-    priority: 6,
-    examples: [{ de: "Dynamische Code-Aufteilung verhindert, dass Nutzer ungenutzten Code herunterladen.", en: "Dynamic code splitting prevents users from downloading unused code." }]
-  },
-  {
     word: "die serverseitige Darstellung",
     meaning: "server-side rendering (SSR)",
     category: "tech",
@@ -1017,36 +745,12 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Bei clientseitiger Darstellung musste der Browser zuerst viele sequenzielle APIs abfragen.", en: "With client-side rendering, the browser first had to query many sequential APIs." }]
   },
   {
-    word: "das Netzwerk-Wasserfallproblem",
-    meaning: "network waterfall",
-    category: "tech",
-    primaryCategory: "Frontend, React & Performance",
-    priority: 6,
-    examples: [{ de: "In den Chrome DevTools sah ich ein klares Netzwerk-Wasserfallproblem.", en: "In Chrome DevTools I saw a clear network waterfall issue." }]
-  },
-  {
-    word: "die Hydrierung",
-    meaning: "hydration (React/SSR)",
-    category: "tech",
-    primaryCategory: "Frontend, React & Performance",
-    priority: 6,
-    examples: [{ de: "Nicht-kritische Grafiken werden erst nach der ersten Anzeige asynchron hydriert.", en: "Non-critical charts are hydrated asynchronously only after the initial paint." }]
-  },
-  {
     word: "die Zustandsverwaltung",
     meaning: "state management",
     category: "tech",
     primaryCategory: "Frontend, React & Performance",
     priority: 6,
     examples: [{ de: "Bei verschachtelten Formularen wurde die Zustandsverwaltung mit Formik sehr komplex.", en: "With nested forms, state management in Formik became very complex." }]
-  },
-  {
-    word: "die Neuberechnung vermeiden",
-    meaning: "memoization (useMemo / React.memo)",
-    category: "tech",
-    primaryCategory: "Frontend, React & Performance",
-    priority: 6,
-    examples: [{ de: "Mit useMemo vermeiden wir teure Neuberechnungen bei jedem Render-Zyklus.", en: "With useMemo we avoid expensive recalculations on every render cycle." }]
   },
   {
     word: "die Rekursion",
@@ -1057,52 +761,12 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Eine Hilfskomponente nutzte Rekursion für drei Ebenen bedingter Formularfelder.", en: "A helper component used recursion for three levels of conditional form fields." }]
   },
   {
-    word: "das virtuelle DOM",
-    meaning: "Virtual DOM",
-    category: "tech",
-    primaryCategory: "Frontend, React & Performance",
-    priority: 6,
-    examples: [{ de: "React gleicht Änderungen effizient über das virtuelle DOM ab.", en: "React reconciles changes efficiently via the Virtual DOM." }]
-  },
-  {
-    word: "die Ereignisweitergabe",
-    meaning: "event bubbling / propagation",
-    category: "tech",
-    primaryCategory: "Frontend, React & Performance",
-    priority: 6,
-    examples: [{ de: "Mit stopPropagation verhindern wir unerwünschte Ereignisweitergabe bei verschachtelten Klicks.", en: "With stopPropagation we prevent unwanted event bubbling on nested clicks." }]
-  },
-  {
-    word: "das Entprellen",
-    meaning: "debouncing",
-    category: "tech",
-    primaryCategory: "Frontend, React & Performance",
-    priority: 6,
-    examples: [{ de: "Entprellen sorgt dafür, dass die Such-API erst nach dem Tippen aufgerufen wird.", en: "Debouncing ensures the search API is only called after the user stops typing." }]
-  },
-  {
-    word: "die Drosselung",
-    meaning: "throttling",
-    category: "tech",
-    primaryCategory: "Frontend, React & Performance",
-    priority: 6,
-    examples: [{ de: "Drosselung begrenzt Scroll-Events auf ein festes Zeitintervall.", en: "Throttling limits scroll events to a fixed time interval." }]
-  },
-  {
     word: "die Barrierefreiheit",
     meaning: "accessibility (a11y)",
     category: "tech",
     primaryCategory: "Frontend, React & Performance",
     priority: 6,
     examples: [{ de: "Semantisches HTML und ARIA-Labels verbessern die Barrierefreiheit der App.", en: "Semantic HTML and ARIA labels improve the app's accessibility." }]
-  },
-  {
-    word: "die Render-Schleife",
-    meaning: "re-rendering loop",
-    category: "tech",
-    primaryCategory: "Frontend, React & Performance",
-    priority: 6,
-    examples: [{ de: "Tief verschachtelte Objekte verursachten anfangs eine endlose Render-Schleife.", en: "Deeply nested objects initially caused an infinite re-rendering loop." }]
   },
   {
     word: "die Benutzeroberfläche",
@@ -1127,22 +791,6 @@ export const TECH_TERMS_DATA = [
     primaryCategory: "Frontend, React & Performance",
     priority: 6,
     examples: [{ de: "Ich habe kurzfristig das React-Native-Dashboard für die mobile Anwendung gebaut.", en: "At short notice I built the React Native dashboard for the mobile app." }]
-  },
-  {
-    word: "der kritische Renderpfad",
-    meaning: "critical rendering path",
-    category: "tech",
-    primaryCategory: "Frontend, React & Performance",
-    priority: 6,
-    examples: [{ de: "Die Optimierung des kritischen Renderpfads beschleunigte die erste sichtbare Anzeige.", en: "Optimizing the critical rendering path sped up the first visible paint." }]
-  },
-  {
-    word: "das Layout-Verschieben",
-    meaning: "layout shift (CLS)",
-    category: "tech",
-    primaryCategory: "Frontend, React & Performance",
-    priority: 6,
-    examples: [{ de: "Feste Platzhalter verhindern unangenehmes Layout-Verschieben beim Laden.", en: "Fixed placeholders prevent jarring layout shifts during loading." }]
   },
   {
     word: "die Typsicherheit",
@@ -1175,14 +823,6 @@ export const TECH_TERMS_DATA = [
     primaryCategory: "Frontend, React & Performance",
     priority: 6,
     examples: [{ de: "Die Bereinigungsfunktion entfernt den Timer, sobald die Komponente ausgehängt wird.", en: "The cleanup function removes the timer as soon as the component unmounts." }]
-  },
-  {
-    word: "die kontrollierte Komponente",
-    meaning: "controlled component",
-    category: "tech",
-    primaryCategory: "Frontend, React & Performance",
-    priority: 6,
-    examples: [{ de: "Eine flache State-Map steuerte unsere Formularfelder als kontrollierte Komponente.", en: "A flat state map drove our form fields as a controlled component." }]
   },
   {
     word: "die Reaktionsfähigkeit",
@@ -1225,22 +865,6 @@ export const TECH_TERMS_DATA = [
     primaryCategory: "AI, Agentic Systems & Cybersecurity",
     priority: 6,
     examples: [{ de: "Unser KI-Wissensassistent beantwortete Architekturfragen automatisch aus internen Quellen.", en: "Our AI knowledge assistant answered architecture questions automatically from internal sources." }]
-  },
-  {
-    word: "die Werkzeugnutzung",
-    meaning: "tool use / function calling",
-    category: "tech",
-    primaryCategory: "AI, Agentic Systems & Cybersecurity",
-    priority: 6,
-    examples: [{ de: "Über dynamische Werkzeugnutzung wählte der Agent selbst das passende Python-Skript.", en: "Via dynamic tool use, the agent itself selected the right Python script." }]
-  },
-  {
-    word: "die Denkschleife",
-    meaning: "reasoning loop (ReAct)",
-    category: "tech",
-    primaryCategory: "AI, Agentic Systems & Cybersecurity",
-    priority: 6,
-    examples: [{ de: "In der ReAct-Denkschleife prüft das Modell Zwischenergebnisse vor der Endantwort.", en: "In the ReAct reasoning loop, the model checks intermediate results before the final answer." }]
   },
   {
     word: "die multimodale Extraktion",
@@ -1323,14 +947,6 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Ich erweiterte den Mapper für Paketanalyse, um JSON-Simulationsdaten zu erzeugen.", en: "I enhanced the packet capture mapper to generate JSON simulation data." }]
   },
   {
-    word: "die SQL-Einschleusung",
-    meaning: "SQL injection (SQLi)",
-    category: "tech",
-    primaryCategory: "AI, Agentic Systems & Cybersecurity",
-    priority: 6,
-    examples: [{ de: "Parametrisierte Abfragen schützen zuverlässig vor SQL-Einschleusung.", en: "Parameterized queries reliably protect against SQL injection." }]
-  },
-  {
     word: "das Cross-Site-Scripting",
     meaning: "Cross-Site Scripting (XSS)",
     category: "tech",
@@ -1353,14 +969,6 @@ export const TECH_TERMS_DATA = [
     primaryCategory: "AI, Agentic Systems & Cybersecurity",
     priority: 6,
     examples: [{ de: "Jeder Textabschnitt wird als Einbettung für die semantische Suche gespeichert.", en: "Each text chunk is stored as an embedding for semantic search." }]
-  },
-  {
-    word: "die Textzerlegung",
-    meaning: "chunking (RAG)",
-    category: "tech",
-    primaryCategory: "AI, Agentic Systems & Cybersecurity",
-    priority: 6,
-    examples: [{ de: "Klassische Textzerlegung scheiterte an eingebetteten Diagrammen in PowerPoint.", en: "Classic chunking failed on embedded diagrams inside PowerPoint." }]
   },
   {
     word: "die Metadaten",
@@ -1557,22 +1165,6 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Über ein Helm-Chart versionieren wir alle Kubernetes-Manifeste sauber.", en: "Via a Helm chart we version all Kubernetes manifests cleanly." }]
   },
   {
-    word: "die serverlose Funktion",
-    meaning: "serverless function (AWS Lambda)",
-    category: "tech",
-    primaryCategory: "Cloud, DevOps, Incidents & Observability",
-    priority: 6,
-    examples: [{ de: "Unsere serverlosen Funktionen skalieren automatisch mit eingehenden SQS-Nachrichten.", en: "Our serverless functions scale automatically with incoming SQS messages." }]
-  },
-  {
-    word: "der Kaltstart",
-    meaning: "cold start (Lambda)",
-    category: "tech",
-    primaryCategory: "Cloud, DevOps, Incidents & Observability",
-    priority: 6,
-    examples: [{ de: "Kleine Bundle-Größen halten den Kaltstart bei AWS Lambda minimal.", en: "Small bundle sizes keep cold starts in AWS Lambda minimal." }]
-  },
-  {
     word: "die Datenübertragungskosten",
     meaning: "cloud egress costs",
     category: "tech",
@@ -1603,14 +1195,6 @@ export const TECH_TERMS_DATA = [
     primaryCategory: "Cloud, DevOps, Incidents & Observability",
     priority: 6,
     examples: [{ de: "Bei kritischen Fehlern ermöglicht unsere Pipeline ein sofortiges Rollback.", en: "On critical errors our pipeline allows an immediate rollback." }]
-  },
-  {
-    word: "die Sichtbarkeitsfrist",
-    meaning: "visibility timeout (SQS)",
-    category: "tech",
-    primaryCategory: "Cloud, DevOps, Incidents & Observability",
-    priority: 6,
-    examples: [{ de: "Während der Sichtbarkeitsfrist in SQS bearbeitet kein zweiter Worker dieselbe Nachricht.", en: "During the SQS visibility timeout, no second worker processes the same message." }]
   },
   {
     word: "die Betriebsbereitschaft",
@@ -1759,14 +1343,6 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Mit autocannon simulierte ich im Lasttest 50 parallele Kaufaufträge.", en: "With autocannon I simulated 50 concurrent trade orders in a load test." }]
   },
   {
-    word: "die Attrappen-Daten",
-    meaning: "mock data / mock payloads",
-    category: "tech",
-    primaryCategory: "Code Quality, Testing & Debugging",
-    priority: 6,
-    examples: [{ de: "Mit lokalen Attrappen-Daten konnte ich trotz API-Sperre weiterentwickeln.", en: "With local mock data I could keep developing despite the API block." }]
-  },
-  {
     word: "die technische Schuld",
     meaning: "technical debt",
     category: "tech",
@@ -1807,28 +1383,12 @@ export const TECH_TERMS_DATA = [
     examples: [{ de: "Klare Review-Regeln verkürzten die Durchlaufzeit von Pull Requests erheblich.", en: "Clear review rules shortened pull request turnaround time significantly." }]
   },
   {
-    word: "die Einzelverantwortlichkeit",
-    meaning: "Single Responsibility Principle (SRP)",
-    category: "tech",
-    primaryCategory: "Code Quality, Testing & Debugging",
-    priority: 6,
-    examples: [{ de: "Jede Hilfsfunktion folgt heute dem Prinzip der Einzelverantwortlichkeit.", en: "Every helper function today follows the Single Responsibility Principle." }]
-  },
-  {
     word: "die Checkliste",
     meaning: "checklist",
     category: "tech",
     primaryCategory: "Code Quality, Testing & Debugging",
     priority: 6,
     examples: [{ de: "Nach dem Linux-Vorfall erstellte ich eine Checkliste für künftige Integrationen.", en: "After the Linux incident I created a checklist for future integrations." }]
-  },
-  {
-    word: "der Standardbaustein",
-    meaning: "boilerplate code",
-    category: "tech",
-    primaryCategory: "Code Quality, Testing & Debugging",
-    priority: 6,
-    examples: [{ de: "Für Standardbausteine und Regex-Muster setze ich täglich KI-Assistenten ein.", en: "For boilerplate code and regex patterns I use AI assistants daily." }]
   },
   {
     word: "die Fehlerbehandlung",
@@ -2055,14 +1615,6 @@ export const TECH_TERMS_DATA = [
     primaryCategory: "Engineering Action Verbs",
     priority: 6,
     examples: [{ de: "Unsere Schicht bündelt alle Positionen eines Kontos in einer Nutzlast.", en: "Our layer consolidates all positions of an account into one payload." }]
-  },
-  {
-    word: "zwischenspeichern",
-    meaning: "to cache",
-    category: "tech",
-    primaryCategory: "Engineering Action Verbs",
-    priority: 6,
-    examples: [{ de: "Wir speichern die letzten gültigen Aktienkurse in Redis zwischen.", en: "We cache the last valid stock quotes in Redis." }]
   },
   {
     word: "skalieren",
@@ -2819,5 +2371,13 @@ export const TECH_TERMS_DATA = [
     primaryCategory: "Everyday Core Tech & IT",
     priority: 6,
     examples: [{ de: "Ich habe zuerst einen groben Architektur-Entwurf im Team geteilt.", en: "I first shared a rough architecture draft with the team." }]
+  },
+  {
+    word: "der Rückgabewert, -e",
+    meaning: "return value (of a function)",
+    category: "tech",
+    primaryCategory: "Everyday Core Tech & IT",
+    priority: 6,
+    examples: [{ de: "Wenn ein Fehler auftritt, liefert die Funktion einen leeren Rückgabewert oder wirft eine Exception.", en: "When an error occurs, the function returns an empty return value or throws an exception." }]
   }
 ];
