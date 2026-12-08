@@ -6,7 +6,8 @@ const ALLOWED_TYPES = new Set([
   'mylist_review_pos',
   'word_edits',
   'custom_words',
-  'deleted_tech_terms'
+  'deleted_tech_terms',
+  'speaking_stats'
 ]);
 const MAX_LIST_ITEMS = 10000;
 const MAX_BODY_BYTES = 512000;

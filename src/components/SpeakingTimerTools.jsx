@@ -6,6 +6,7 @@ import {
   computeSpeechStats,
   formatRecordingDuration
 } from '../utils/groqWhisper';
+import { recordSpeakingStat } from '../utils/speakingStatsHistory';
 
 const ANSWER_SEC_STORAGE_KEY = 'b1_interview_answer_sec';
 const LIVE_WPM_STORAGE_KEY = 'b1_live_wpm_enabled';
@@ -366,6 +367,11 @@ export function useSpeakingTimerTools({
       const stats = computeSpeechStats({
         text: transcriptText,
         recordings: recObj ? [recObj] : []
+      });
+      recordSpeakingStat({
+        exerciseType: 'compression',
+        label: `Compression Take #${stepIdx + 1} (${targetSec}s)`,
+        stats
       });
       setCompressionTakes(prev => [
         ...prev,

@@ -29,6 +29,11 @@ import {
   loadDeletedTechTerms,
   saveDeletedTechTerms
 } from './utils/customWords';
+import {
+  loadSpeakingStatsHistory,
+  saveSpeakingStatsHistory,
+  SPEAKING_STATS_UPDATED_EVENT
+} from './utils/speakingStatsHistory';
 
 function App() {
   const isIOS = useMemo(() => {
@@ -54,6 +59,11 @@ function App() {
   useEffect(() => {
     deletedTechTermsRef.current = deletedTechTerms;
   }, [deletedTechTerms]);
+  const [speakingHistory, setSpeakingHistory] = useState(() => loadSpeakingStatsHistory());
+  const speakingHistoryRef = useRef(speakingHistory);
+  useEffect(() => {
+    speakingHistoryRef.current = speakingHistory;
+  }, [speakingHistory]);
   const [wordEdits, setWordEdits] = useState(() => loadWordEdits());
   const wordEditsRef = useRef(wordEdits);
   useEffect(() => {
@@ -891,6 +901,71 @@ function App() {
     }
   };
 
+  const syncSpeakingStatsWithCloud = async (codeVal, forceList) => {
+    const cleanCode = (codeVal || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!cleanCode || cleanCode.length < 3) return;
+    try {
+      if (Array.isArray(forceList)) {
+        const trimmed = forceList.slice(0, 1000);
+        setSpeakingHistory(trimmed);
+        saveSpeakingStatsHistory(trimmed);
+        await fetch(`/api/sync?code=${cleanCode}&type=speaking_stats`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(trimmed)
+        });
+        return;
+      }
+
+      const res = await fetch(`/api/sync?code=${cleanCode}&type=speaking_stats&t=${Date.now()}`, { cache: 'no-store' });
+      const cloudArr = res.ok ? await res.json() : [];
+      const localArr = Array.isArray(speakingHistoryRef.current) ? speakingHistoryRef.current : [];
+      const mergedMap = new Map();
+
+      if (Array.isArray(cloudArr)) {
+        cloudArr.forEach(entry => {
+          if (entry && entry.id) mergedMap.set(entry.id, entry);
+        });
+      }
+
+      let cloudNeedsUpdate = false;
+      localArr.forEach(entry => {
+        if (entry && entry.id && !mergedMap.has(entry.id)) {
+          mergedMap.set(entry.id, entry);
+          cloudNeedsUpdate = true;
+        }
+      });
+
+      const mergedList = Array.from(mergedMap.values())
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+        .slice(0, 1000);
+      setSpeakingHistory(mergedList);
+      saveSpeakingStatsHistory(mergedList);
+
+      if (cloudNeedsUpdate) {
+        await fetch(`/api/sync?code=${cleanCode}&type=speaking_stats`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(mergedList)
+        });
+      }
+    } catch (err) {
+      console.warn('Cloud speaking stats sync error:', err);
+    }
+  };
+
+  useEffect(() => {
+    const handleSpeakingStatsUpdated = (e) => {
+      const nextList = Array.isArray(e?.detail?.list) ? e.detail.list : loadSpeakingStatsHistory();
+      setSpeakingHistory(nextList);
+      if (syncCode && syncCode.trim().length >= 3) {
+        syncSpeakingStatsWithCloud(syncCode, nextList);
+      }
+    };
+    window.addEventListener(SPEAKING_STATS_UPDATED_EVENT, handleSpeakingStatsUpdated);
+    return () => window.removeEventListener(SPEAKING_STATS_UPDATED_EVENT, handleSpeakingStatsUpdated);
+  }, [syncCode]);
+
   // Initial cloud sync on load
   useEffect(() => {
     if (syncCode) {
@@ -902,6 +977,7 @@ function App() {
       syncWordEditsWithCloud(syncCode);
       syncCustomWordsWithCloud(syncCode);
       syncDeletedTechTermsWithCloud(syncCode);
+      syncSpeakingStatsWithCloud(syncCode);
     }
 
     // Try loading local backup from project directory if deletedWords is empty on mount
@@ -1334,6 +1410,24 @@ function App() {
     saveDeletedTechTerms(nextList);
     if (syncCode && syncCode.trim().length >= 3) {
       syncDeletedTechTermsWithCloud(syncCode, nextList);
+    }
+  }, [syncCode]);
+
+  const handleDeleteSpeakingSession = useCallback((id) => {
+    if (!id) return;
+    const nextList = (speakingHistoryRef.current || []).filter(item => item.id !== id);
+    setSpeakingHistory(nextList);
+    saveSpeakingStatsHistory(nextList);
+    if (syncCode && syncCode.trim().length >= 3) {
+      syncSpeakingStatsWithCloud(syncCode, nextList);
+    }
+  }, [syncCode]);
+
+  const handleClearSpeakingHistory = useCallback(() => {
+    setSpeakingHistory([]);
+    saveSpeakingStatsHistory([]);
+    if (syncCode && syncCode.trim().length >= 3) {
+      syncSpeakingStatsWithCloud(syncCode, []);
     }
   }, [syncCode]);
 
@@ -2540,6 +2634,7 @@ function App() {
                 syncReviewPositionWithCloud(clean);
                 syncCustomWordsWithCloud(clean);
                 syncDeletedTechTermsWithCloud(clean);
+                syncSpeakingStatsWithCloud(clean);
               } else {
                 localStorage.removeItem('b1_sync_code');
               }
@@ -2552,7 +2647,8 @@ function App() {
                 syncWithCloud(codeToUse),
                 syncReviewPositionWithCloud(codeToUse),
                 syncCustomWordsWithCloud(codeToUse),
-                syncDeletedTechTermsWithCloud(codeToUse)
+                syncDeletedTechTermsWithCloud(codeToUse),
+                syncSpeakingStatsWithCloud(codeToUse)
               ]);
               return delRes;
             }}
@@ -2706,7 +2802,16 @@ function App() {
             />
           )
         )}
-        {activeTab === 'stats' && <Stats stats={computedStats} reviews={reviews} onResetStats={handleResetStats} />}
+        {activeTab === 'stats' && (
+          <Stats
+            stats={computedStats}
+            reviews={reviews}
+            onResetStats={handleResetStats}
+            speakingHistory={speakingHistory}
+            onDeleteSpeakingSession={handleDeleteSpeakingSession}
+            onClearSpeakingHistory={handleClearSpeakingHistory}
+          />
+        )}
       </main>
 
       {/* Double click / Long press quick-add popover */}

@@ -15,6 +15,7 @@ import {
   TimerToolButtons,
   CompressionDrillPanel
 } from './SpeakingTimerTools';
+import { recordSpeakingStat } from '../utils/speakingStatsHistory';
 
 const TOPIC_HELPERS = [
   {
@@ -606,6 +607,11 @@ export default function SpeakingPractice() {
     }
 
     const msgStats = computeSpeechStats({ text: promptText, recordings: paragraphRecordings });
+    recordSpeakingStat({
+      exerciseType: 'conversation',
+      label: activeTopicHelp?.title || 'Conversation',
+      stats: msgStats
+    });
     const audioUrls = paragraphRecordings.map(r => r.audioUrl).filter(Boolean);
     const newMessages = [...messages, { role: 'user', text: promptText, stats: msgStats, audioUrls }];
     setMessages(newMessages);
@@ -695,7 +701,13 @@ CRITICAL FEEDBACK & TIP DIRECTIVES FOR USER'S SPOKEN RESPONSES:
 
     setIsLoading(true);
     setEvaluationResult(null);
-    setEvaluationStats(computeSpeechStats({ text: paragraphText, recordings: paragraphRecordings }));
+    const evalStats = computeSpeechStats({ text: paragraphText, recordings: paragraphRecordings });
+    setEvaluationStats(evalStats);
+    recordSpeakingStat({
+      exerciseType: 'paragraph',
+      label: activeTopicHelp?.title || 'Paragraph Evaluation',
+      stats: evalStats
+    });
 
     const systemInstruction = `You are a helpful German grammar tutor evaluating a B1 student's written or spoken paragraph.
 Analyze the paragraph they provide sentence-by-sentence.

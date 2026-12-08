@@ -12,6 +12,7 @@ import {
   TimerToolButtons,
   CompressionDrillPanel
 } from './SpeakingTimerTools';
+import { recordSpeakingStat } from '../utils/speakingStatsHistory';
 
 const PRESET_SITUATIONS = [
   {
@@ -721,7 +722,13 @@ Output raw JSON only. Do not wrap in markdown code fences.`;
       recognitionRef.current.stop();
     }
 
-    setFluencyStats(computeSpeechStats({ text: userTranslation.trim(), recordings: fluencyRecordings }));
+    const computedStats = computeSpeechStats({ text: userTranslation.trim(), recordings: fluencyRecordings });
+    setFluencyStats(computedStats);
+    recordSpeakingStat({
+      exerciseType: 'fluency',
+      label: currentScenario?.title || currentScenario?.category || 'Fluency Practice',
+      stats: computedStats
+    });
     setIsEvaluating(true);
 
     if (!apiKey) {

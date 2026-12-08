@@ -14,6 +14,7 @@ import {
   TimerToolButtons,
   CompressionDrillPanel
 } from './SpeakingTimerTools';
+import { recordSpeakingStat } from '../utils/speakingStatsHistory';
 
 const PRACTICED_STORAGE_KEY = 'b1_interview_informal_done';
 const ROUNDS_STORAGE_KEY = 'b1_interview_informal_rounds';
@@ -461,6 +462,11 @@ export default function InterviewInformalTalk({
     setIsEvaluating(true);
 
     const turnStats = computeSpeechStats({ text: trimmed, recordings });
+    recordSpeakingStat({
+      exerciseType: 'interview',
+      label: `${currentCategoryMeta?.shortLabel || currentQuestion?.categoryId || 'Interview'}${latestInterviewerTurn ? ' (Follow-Up)' : ''}`,
+      stats: turnStats
+    });
     const turnAudioUrls = recordings.map(r => r.audioUrl).filter(Boolean);
 
     const historySummary = conversationTurns.length > 0
