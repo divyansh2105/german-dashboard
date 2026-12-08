@@ -7,7 +7,8 @@ const ALLOWED_TYPES = new Set([
   'word_edits',
   'custom_words',
   'deleted_tech_terms',
-  'speaking_stats'
+  'speaking_stats',
+  'practice_logs'
 ]);
 const MAX_LIST_ITEMS = 10000;
 const MAX_BODY_BYTES = 512000;

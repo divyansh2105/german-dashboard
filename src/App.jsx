@@ -13,6 +13,7 @@ import SpeakingPractice from './components/SpeakingPractice';
 import GrammarPractice from './components/GrammarPractice';
 import TranslationPractice from './components/TranslationPractice';
 import VerbTenses from './components/VerbTenses';
+import Logging from './components/Logging';
 import './index.css';
 import { tryAutoSyncToDirectory } from './utils/backupStorage';
 import {
@@ -34,6 +35,11 @@ import {
   saveSpeakingStatsHistory,
   SPEAKING_STATS_UPDATED_EVENT
 } from './utils/speakingStatsHistory';
+import {
+  loadPracticeLogs,
+  savePracticeLogs,
+  normalizeDayLog
+} from './utils/practiceLogs';
 
 function App() {
   const isIOS = useMemo(() => {
@@ -64,6 +70,11 @@ function App() {
   useEffect(() => {
     speakingHistoryRef.current = speakingHistory;
   }, [speakingHistory]);
+  const [practiceLogs, setPracticeLogs] = useState(() => loadPracticeLogs());
+  const practiceLogsRef = useRef(practiceLogs);
+  useEffect(() => {
+    practiceLogsRef.current = practiceLogs;
+  }, [practiceLogs]);
   const [wordEdits, setWordEdits] = useState(() => loadWordEdits());
   const wordEditsRef = useRef(wordEdits);
   useEffect(() => {
@@ -83,7 +94,7 @@ function App() {
   const [dropdownCoords, setDropdownCoords] = useState({ top: 0, right: 0 });
 
   const isOthersActive = useMemo(() => {
-    return ['practice', 'cloze', 'reorder', 'dictation', 'stats'].includes(activeTab);
+    return ['practice', 'cloze', 'reorder', 'creator', 'dictation', 'stats'].includes(activeTab);
   }, [activeTab]);
 
   const toggleOthers = () => {
@@ -954,6 +965,65 @@ function App() {
     }
   };
 
+  const syncPracticeLogsWithCloud = async (codeVal, forceMap) => {
+    const cleanCode = (codeVal || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!cleanCode || cleanCode.length < 3) return;
+    try {
+      if (forceMap && typeof forceMap === 'object') {
+        setPracticeLogs(forceMap);
+        savePracticeLogs(forceMap);
+        const payload = Object.values(forceMap);
+        await fetch(`/api/sync?code=${cleanCode}&type=practice_logs`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        return;
+      }
+
+      const res = await fetch(`/api/sync?code=${cleanCode}&type=practice_logs&t=${Date.now()}`, { cache: 'no-store' });
+      const cloudArr = res.ok ? await res.json() : [];
+      const localMap = practiceLogsRef.current || {};
+      const mergedMap = { ...localMap };
+
+      if (Array.isArray(cloudArr)) {
+        cloudArr.forEach(entry => {
+          if (!entry || !entry.date) return;
+          const norm = normalizeDayLog(entry.date, entry);
+          const existing = mergedMap[entry.date];
+          if (!existing || (norm.updatedAt || 0) > (existing.updatedAt || 0)) {
+            mergedMap[entry.date] = norm;
+          }
+        });
+      }
+
+      const cloudUpdatedMap = new Map(
+        Array.isArray(cloudArr)
+          ? cloudArr.filter(e => e?.date).map(e => [e.date, e.updatedAt || 0])
+          : []
+      );
+      let cloudNeedsUpdate = false;
+      Object.entries(mergedMap).forEach(([dk, val]) => {
+        if (!cloudUpdatedMap.has(dk) || (val.updatedAt || 0) > (cloudUpdatedMap.get(dk) || 0)) {
+          cloudNeedsUpdate = true;
+        }
+      });
+
+      setPracticeLogs(mergedMap);
+      savePracticeLogs(mergedMap);
+
+      if (cloudNeedsUpdate) {
+        await fetch(`/api/sync?code=${cleanCode}&type=practice_logs`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Object.values(mergedMap))
+        });
+      }
+    } catch (err) {
+      console.warn('Cloud practice logs sync error:', err);
+    }
+  };
+
   useEffect(() => {
     const handleSpeakingStatsUpdated = (e) => {
       const nextList = Array.isArray(e?.detail?.list) ? e.detail.list : loadSpeakingStatsHistory();
@@ -978,6 +1048,7 @@ function App() {
       syncCustomWordsWithCloud(syncCode);
       syncDeletedTechTermsWithCloud(syncCode);
       syncSpeakingStatsWithCloud(syncCode);
+      syncPracticeLogsWithCloud(syncCode);
     }
 
     // Try loading local backup from project directory if deletedWords is empty on mount
@@ -1428,6 +1499,26 @@ function App() {
     saveSpeakingStatsHistory([]);
     if (syncCode && syncCode.trim().length >= 3) {
       syncSpeakingStatsWithCloud(syncCode, []);
+    }
+  }, [syncCode]);
+
+  const handleUpdateDayLog = useCallback((dateKey, patch) => {
+    if (!dateKey || !patch) return;
+    const currentMap = practiceLogsRef.current || {};
+    const existing = normalizeDayLog(dateKey, currentMap[dateKey]);
+    const updated = normalizeDayLog(dateKey, {
+      ...existing,
+      ...patch,
+      updatedAt: Date.now()
+    });
+    const nextMap = {
+      ...currentMap,
+      [dateKey]: updated
+    };
+    setPracticeLogs(nextMap);
+    savePracticeLogs(nextMap);
+    if (syncCode && syncCode.trim().length >= 3) {
+      syncPracticeLogsWithCloud(syncCode, nextMap);
     }
   }, [syncCode]);
 
@@ -2482,10 +2573,10 @@ function App() {
             🎙️ Live Translation
           </button>
           <button
-            className={`nav-button ${activeTab === 'creator' ? 'active' : ''}`}
-            onClick={() => setActiveTab('creator')}
+            className={`nav-button ${activeTab === 'logging' ? 'active' : ''}`}
+            onClick={() => setActiveTab('logging')}
           >
-            ✍️ Creator
+            📊 Logging
           </button>
           <button
             className={`nav-button ${activeTab === 'speaking' ? 'active' : ''}`}
@@ -2577,6 +2668,14 @@ function App() {
           </button>
           <button
             type="button"
+            className={`others-menu-item ${activeTab === 'creator' ? 'active' : ''}`}
+            onClick={() => { setActiveTab('creator'); setOthersOpen(false); }}
+          >
+            <span style={{ fontSize: '15px' }}>✍️</span>
+            <span>Creator</span>
+          </button>
+          <button
+            type="button"
             className={`others-menu-item ${activeTab === 'dictation' ? 'active' : ''}`}
             onClick={() => { setActiveTab('dictation'); setOthersOpen(false); }}
           >
@@ -2635,6 +2734,7 @@ function App() {
                 syncCustomWordsWithCloud(clean);
                 syncDeletedTechTermsWithCloud(clean);
                 syncSpeakingStatsWithCloud(clean);
+                syncPracticeLogsWithCloud(clean);
               } else {
                 localStorage.removeItem('b1_sync_code');
               }
@@ -2648,7 +2748,8 @@ function App() {
                 syncReviewPositionWithCloud(codeToUse),
                 syncCustomWordsWithCloud(codeToUse),
                 syncDeletedTechTermsWithCloud(codeToUse),
-                syncSpeakingStatsWithCloud(codeToUse)
+                syncSpeakingStatsWithCloud(codeToUse),
+                syncPracticeLogsWithCloud(codeToUse)
               ]);
               return delRes;
             }}
@@ -2708,6 +2809,13 @@ function App() {
         {activeTab === 'cloze' && <ClozePractice vocabData={vocabData} onReview={handleReviewWord} />}
         {activeTab === 'reorder' && <ReorderPractice vocabData={vocabData} onReview={handleReviewWord} />}
         {activeTab === 'creator' && <SentenceCreator vocabData={vocabData} onReview={handleReviewWord} />}
+        {activeTab === 'logging' && (
+          <Logging
+            practiceLogs={practiceLogs}
+            onUpdateDayLog={handleUpdateDayLog}
+            speakingHistory={speakingHistory}
+          />
+        )}
         {activeTab === 'dictation' && <DictationPractice vocabData={vocabData} onReview={handleReviewWord} />}
         {activeTab === 'speaking' && (
           isAnonymous ? (
