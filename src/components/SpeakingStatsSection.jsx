@@ -52,6 +52,7 @@ export default function SpeakingStatsSection({
 }) {
   const [exerciseFilter, setExerciseFilter] = useState('all');
   const [chartMetric, setChartMetric] = useState('wpm');
+  const [hoveredIdx, setHoveredIdx] = useState(null);
 
   // Filter strictly separates non-4/3/2 ('all' & specific modes) from 4/3/2 ('compression')
   const filteredSpeaking = useMemo(() => {
@@ -148,6 +149,7 @@ export default function SpeakingStatsSection({
             y: Number(y.toFixed(1)),
             value: item[chartMetric],
             date: item.date,
+            timestamp: item.timestamp,
             label: `${sr.label} · ${item.label || '4/3/2'}`
           };
         });
@@ -195,6 +197,7 @@ export default function SpeakingStatsSection({
         y: Number(y.toFixed(1)),
         value: item[chartMetric],
         date: item.date,
+        timestamp: item.timestamp,
         label: item.label || item.exerciseType
       };
     });
@@ -258,7 +261,7 @@ export default function SpeakingStatsSection({
             <button
               key={key}
               type="button"
-              onClick={() => setExerciseFilter(key)}
+              onClick={() => { setExerciseFilter(key); setHoveredIdx(null); }}
               style={{
                 padding: '6px 12px',
                 borderRadius: '18px',
@@ -347,7 +350,7 @@ export default function SpeakingStatsSection({
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() => setChartMetric(m.id)}
+                      onClick={() => { setChartMetric(m.id); setHoveredIdx(null); }}
                       style={{
                         padding: '4px 10px',
                         borderRadius: '8px',
@@ -392,69 +395,192 @@ export default function SpeakingStatsSection({
                 </div>
               )}
 
-              <svg viewBox={`0 0 ${chartData.W} ${chartData.H}`} style={{ width: '100%', height: '165px', display: 'block', overflow: 'visible' }}>
-                <line x1="28" y1="18" x2="612" y2="18" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
-                <line x1="28" y1="80" x2="612" y2="80" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
-                <line x1="28" y1="142" x2="612" y2="142" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
-                <text x="4" y="22" fill="rgba(255,255,255,0.45)" fontSize="10">{chartData.maxVal}</text>
-                <text x="4" y="145" fill="rgba(255,255,255,0.45)" fontSize="10">{chartData.minVal}</text>
+              <div
+                style={{ position: 'relative' }}
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  if (!rect.width) return;
+                  const svgX = ((e.clientX - rect.left) / rect.width) * chartData.W;
+                  const count = chartData.isMulti ? chartData.totalPoints : chartData.points.length;
+                  if (count <= 0) return;
+                  if (count === 1) {
+                    setHoveredIdx(0);
+                    return;
+                  }
+                  const padX = 28;
+                  const innerW = chartData.W - padX * 2;
+                  const ratio = Math.max(0, Math.min(1, (svgX - padX) / innerW));
+                  const idx = Math.round(ratio * (count - 1));
+                  setHoveredIdx(Math.max(0, Math.min(count - 1, idx)));
+                }}
+                onMouseLeave={() => setHoveredIdx(null)}
+              >
+                <svg viewBox={`0 0 ${chartData.W} ${chartData.H}`} style={{ width: '100%', height: '165px', display: 'block', overflow: 'visible', cursor: 'crosshair' }}>
+                  <line x1="28" y1="18" x2="612" y2="18" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
+                  <line x1="28" y1="80" x2="612" y2="80" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
+                  <line x1="28" y1="142" x2="612" y2="142" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
+                  <text x="4" y="22" fill="rgba(255,255,255,0.45)" fontSize="10">{chartData.maxVal}</text>
+                  <text x="4" y="145" fill="rgba(255,255,255,0.45)" fontSize="10">{chartData.minVal}</text>
 
-                {chartData.isMulti ? (
-                  chartData.series.map(sr => (
-                    <g key={sr.take}>
-                      {sr.points.length > 1 && (
+                  {hoveredIdx !== null && (() => {
+                    const guideX = chartData.isMulti
+                      ? (chartData.totalPoints <= 1 ? chartData.W / 2 : 28 + (hoveredIdx / (chartData.totalPoints - 1)) * (chartData.W - 56))
+                      : chartData.points[hoveredIdx]?.x;
+                    if (typeof guideX !== 'number') return null;
+                    return (
+                      <line
+                        x1={guideX}
+                        y1="14"
+                        x2={guideX}
+                        y2="146"
+                        stroke="rgba(255,255,255,0.3)"
+                        strokeWidth="1"
+                        strokeDasharray="3 3"
+                      />
+                    );
+                  })()}
+
+                  {chartData.isMulti ? (
+                    chartData.series.map(sr => (
+                      <g key={sr.take}>
+                        {sr.points.length > 1 && (
+                          <polyline
+                            fill="none"
+                            stroke={sr.color}
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            points={sr.polyline}
+                          />
+                        )}
+                        {sr.points.map((pt, i) => {
+                          const isHovered = hoveredIdx === i;
+                          return (
+                            <circle
+                              key={i}
+                              cx={pt.x}
+                              cy={pt.y}
+                              r={isHovered ? 6.5 : 4.5}
+                              fill={sr.color}
+                              stroke={isHovered ? '#fff' : '#0f172a'}
+                              strokeWidth={isHovered ? 2 : 1.5}
+                            />
+                          );
+                        })}
+                      </g>
+                    ))
+                  ) : (
+                    <>
+                      {chartData.points.length > 1 && (
                         <polyline
                           fill="none"
-                          stroke={sr.color}
+                          stroke={chartData.metricMeta.color}
                           strokeWidth="2.5"
                           strokeLinecap="round"
                           strokeLinejoin="round"
-                          points={sr.polyline}
+                          points={chartData.polyline}
                         />
                       )}
-                      {sr.points.map((pt, i) => (
-                        <circle
-                          key={i}
-                          cx={pt.x}
-                          cy={pt.y}
-                          r="4.5"
-                          fill={sr.color}
-                          stroke="#0f172a"
-                          strokeWidth="1.5"
-                        >
-                          <title>{`${pt.date} · ${pt.label}: ${pt.value}${chartData.metricMeta.unit}`}</title>
-                        </circle>
-                      ))}
-                    </g>
-                  ))
-                ) : (
-                  <>
-                    {chartData.points.length > 1 && (
-                      <polyline
-                        fill="none"
-                        stroke={chartData.metricMeta.color}
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        points={chartData.polyline}
-                      />
-                    )}
-                    {chartData.points.map((pt, i) => (
-                      <circle
-                        key={i}
-                        cx={pt.x}
-                        cy={pt.y}
-                        r="4.5"
-                        fill={chartData.metricMeta.color}
-                        stroke="#0f172a"
-                        strokeWidth="1.5"
+                      {chartData.points.map((pt, i) => {
+                        const isHovered = hoveredIdx === i;
+                        return (
+                          <circle
+                            key={i}
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={isHovered ? 6.5 : 4.5}
+                            fill={chartData.metricMeta.color}
+                            stroke={isHovered ? '#fff' : '#0f172a'}
+                            strokeWidth={isHovered ? 2 : 1.5}
+                          />
+                        );
+                      })}
+                    </>
+                  )}
+                </svg>
+
+                {hoveredIdx !== null && (() => {
+                  const count = chartData.isMulti ? chartData.totalPoints : chartData.points.length;
+                  const pctX = count <= 1 ? 50 : ((28 + (hoveredIdx / (count - 1)) * (chartData.W - 56)) / chartData.W) * 100;
+                  const clampedLeft = Math.max(12, Math.min(88, pctX));
+
+                  if (chartData.isMulti) {
+                    const activeRows = chartData.series
+                      .map(sr => ({ sr, pt: sr.points[hoveredIdx] }))
+                      .filter(r => r.pt);
+                    if (activeRows.length === 0) return null;
+                    return (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: '6px',
+                          left: `${clampedLeft}%`,
+                          transform: 'translateX(-50%)',
+                          pointerEvents: 'none',
+                          background: 'rgba(15, 23, 42, 0.96)',
+                          border: '1px solid rgba(255,255,255,0.2)',
+                          borderRadius: '10px',
+                          padding: '8px 10px',
+                          boxShadow: '0 8px 24px rgba(0,0,0,0.55)',
+                          fontSize: '11.5px',
+                          color: '#fff',
+                          whiteSpace: 'nowrap',
+                          zIndex: 20
+                        }}
                       >
-                        <title>{`${pt.date} · ${pt.label}: ${pt.value}${chartData.metricMeta.unit}`}</title>
-                      </circle>
-                    ))}
-                  </>
-                )}
-              </svg>
+                        <div style={{ fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                          4/3/2 Drill #{hoveredIdx + 1} · {activeRows[0].pt.date}
+                        </div>
+                        {activeRows.map(({ sr, pt }) => (
+                          <div key={sr.take} style={{ display: 'flex', alignItems: 'center', gap: '6px', lineHeight: 1.5 }}>
+                            <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: sr.color, display: 'inline-block' }} />
+                            <span style={{ color: sr.color, fontWeight: '700' }}>{sr.label}:</span>
+                            <strong>{pt.value}{chartData.metricMeta.unit}</strong>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  }
+
+                  const pt = chartData.points[hoveredIdx];
+                  if (!pt) return null;
+                  const timeStr = pt.timestamp
+                    ? new Date(pt.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    : '';
+                  return (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: '6px',
+                        left: `${clampedLeft}%`,
+                        transform: 'translateX(-50%)',
+                        pointerEvents: 'none',
+                        background: 'rgba(15, 23, 42, 0.96)',
+                        border: `1px solid ${chartData.metricMeta.color}88`,
+                        borderRadius: '10px',
+                        padding: '8px 10px',
+                        boxShadow: '0 8px 24px rgba(0,0,0,0.55)',
+                        fontSize: '11.5px',
+                        color: '#fff',
+                        whiteSpace: 'nowrap',
+                        zIndex: 20
+                      }}
+                    >
+                      <div style={{ fontWeight: '700', color: 'var(--text-secondary)' }}>
+                        {pt.date}{timeStr ? ` · ${timeStr}` : ''}
+                      </div>
+                      <div style={{ fontSize: '13.5px', fontWeight: '800', color: chartData.metricMeta.color, marginTop: '2px' }}>
+                        {pt.value}{chartData.metricMeta.unit}
+                      </div>
+                      {pt.label && (
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '1px', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {pt.label}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
             </div>
           )}
 
