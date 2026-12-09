@@ -1502,6 +1502,13 @@ function App() {
     }
   }, [syncCode]);
 
+  const handleRefreshSpeakingStats = useCallback(async () => {
+    setSpeakingHistory(loadSpeakingStatsHistory());
+    if (syncCode && syncCode.trim().length >= 3) {
+      await syncSpeakingStatsWithCloud(syncCode);
+    }
+  }, [syncCode]);
+
   const handleUpdateDayLog = useCallback((dateKey, patch) => {
     if (!dateKey || !patch) return;
     const currentMap = practiceLogsRef.current || {};
@@ -2814,6 +2821,7 @@ function App() {
             practiceLogs={practiceLogs}
             onUpdateDayLog={handleUpdateDayLog}
             speakingHistory={speakingHistory}
+            onRefreshSpeakingStats={handleRefreshSpeakingStats}
           />
         )}
         {activeTab === 'dictation' && <DictationPractice vocabData={vocabData} onReview={handleReviewWord} />}
@@ -2918,6 +2926,7 @@ function App() {
             speakingHistory={speakingHistory}
             onDeleteSpeakingSession={handleDeleteSpeakingSession}
             onClearSpeakingHistory={handleClearSpeakingHistory}
+            onRefreshSpeakingStats={handleRefreshSpeakingStats}
           />
         )}
       </main>

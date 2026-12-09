@@ -14,7 +14,7 @@ function getDayTotalMinutes(dayLog) {
   return LOG_METRICS.reduce((sum, m) => sum + (dayLog[m.key] || 0), 0);
 }
 
-export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHistory = [] }) {
+export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHistory = [], onRefreshSpeakingStats }) {
   const todayKey = getTodayDateKey();
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [hoursDraft, setHoursDraft] = useState({});
@@ -520,6 +520,7 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
         speakingHistory={speakingHistory}
         title="🎙️ WPM & Speaking Speed Stats"
         subtitle="4/3/2 drills are grouped separately with 3 iteration lines (4 / 3 / 2); All Modes & other tabs show non-4/3/2 stats."
+        onRefreshSpeakingStats={onRefreshSpeakingStats}
       />
     </div>
   );

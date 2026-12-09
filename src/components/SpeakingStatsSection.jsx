@@ -59,11 +59,13 @@ export default function SpeakingStatsSection({
   showExport = false,
   showSessionTable = false,
   onDeleteSpeakingSession,
-  onClearSpeakingHistory
+  onClearSpeakingHistory,
+  onRefreshSpeakingStats
 }) {
   const [exerciseFilter, setExerciseFilter] = useState('all');
   const [chartMetric, setChartMetric] = useState('wpm');
   const [hoveredIdx, setHoveredIdx] = useState(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Filter strictly separates non-4/3/2 ('all' & specific modes) from 4/3/2 ('compression')
   const filteredSpeaking = useMemo(() => {
@@ -261,37 +263,67 @@ export default function SpeakingStatsSection({
           <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#fff' }}>{title}</h3>
           <p style={{ margin: '4px 0 0', fontSize: '12.5px', color: 'var(--text-secondary)' }}>{subtitle}</p>
         </div>
-        {showExport && speakingHistory.length > 0 && (
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          {onRefreshSpeakingStats && (
             <button
               type="button"
-              onClick={() => downloadBlob(speakingHistoryToCsv(filteredSpeaking), `speaking_stats_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;')}
-              style={{ padding: '6px 12px', borderRadius: '8px', background: 'rgba(56, 189, 248, 0.16)', border: '1px solid rgba(56, 189, 248, 0.4)', color: '#7dd3fc', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+              disabled={isRefreshing}
+              onClick={async () => {
+                setIsRefreshing(true);
+                try {
+                  await onRefreshSpeakingStats();
+                } finally {
+                  setIsRefreshing(false);
+                }
+              }}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '8px',
+                background: 'rgba(34, 197, 94, 0.16)',
+                border: '1px solid rgba(34, 197, 94, 0.4)',
+                color: '#86efac',
+                fontSize: '12px',
+                fontWeight: '700',
+                cursor: isRefreshing ? 'wait' : 'pointer',
+                opacity: isRefreshing ? 0.7 : 1
+              }}
+              title="Reload local & cloud speaking stats without refreshing the page"
             >
-              ⬇️ Export CSV
+              {isRefreshing ? '⏳ Refreshing...' : '🔄 Refresh'}
             </button>
-            <button
-              type="button"
-              onClick={() => downloadBlob(JSON.stringify(filteredSpeaking, null, 2), `speaking_stats_${new Date().toISOString().slice(0, 10)}.json`, 'application/json')}
-              style={{ padding: '6px 12px', borderRadius: '8px', background: 'rgba(168, 85, 247, 0.16)', border: '1px solid rgba(168, 85, 247, 0.4)', color: '#e9d5ff', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
-            >
-              ⬇️ Export JSON
-            </button>
-            {onClearSpeakingHistory && (
+          )}
+          {showExport && speakingHistory.length > 0 && (
+            <>
               <button
                 type="button"
-                onClick={() => {
-                  if (window.confirm('Clear all stored speaking statistics? This cannot be undone.')) {
-                    onClearSpeakingHistory();
-                  }
-                }}
-                style={{ padding: '6px 12px', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.14)', border: '1px solid rgba(239, 68, 68, 0.35)', color: '#fca5a5', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                onClick={() => downloadBlob(speakingHistoryToCsv(filteredSpeaking), `speaking_stats_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;')}
+                style={{ padding: '6px 12px', borderRadius: '8px', background: 'rgba(56, 189, 248, 0.16)', border: '1px solid rgba(56, 189, 248, 0.4)', color: '#7dd3fc', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
               >
-                🗑️ Clear Log
+                ⬇️ Export CSV
               </button>
-            )}
-          </div>
-        )}
+              <button
+                type="button"
+                onClick={() => downloadBlob(JSON.stringify(filteredSpeaking, null, 2), `speaking_stats_${new Date().toISOString().slice(0, 10)}.json`, 'application/json')}
+                style={{ padding: '6px 12px', borderRadius: '8px', background: 'rgba(168, 85, 247, 0.16)', border: '1px solid rgba(168, 85, 247, 0.4)', color: '#e9d5ff', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+              >
+                ⬇️ Export JSON
+              </button>
+              {onClearSpeakingHistory && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm('Clear all stored speaking statistics? This cannot be undone.')) {
+                      onClearSpeakingHistory();
+                    }
+                  }}
+                  style={{ padding: '6px 12px', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.14)', border: '1px solid rgba(239, 68, 68, 0.35)', color: '#fca5a5', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                >
+                  🗑️ Clear Log
+                </button>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       {/* Mode Filter Pills */}

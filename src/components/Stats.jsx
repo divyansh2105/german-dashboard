@@ -7,7 +7,8 @@ export default function Stats({
   onResetStats,
   speakingHistory = [],
   onDeleteSpeakingSession,
-  onClearSpeakingHistory
+  onClearSpeakingHistory,
+  onRefreshSpeakingStats
 }) {
   const getPercentage = (reviewed, total) => {
     if (!total || total === 0) return 0;
@@ -141,6 +142,7 @@ export default function Stats({
         showSessionTable
         onDeleteSpeakingSession={onDeleteSpeakingSession}
         onClearSpeakingHistory={onClearSpeakingHistory}
+        onRefreshSpeakingStats={onRefreshSpeakingStats}
       />
 
       {/* Recent Reviews List */}
