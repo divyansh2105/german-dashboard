@@ -157,23 +157,49 @@ export default function SpeakingStatsSection({
     const innerH = H - padY * 2;
 
     if (exerciseFilter === 'compression') {
-      const seriesRaw = ITERATION_SERIES.map(cfg => {
-        const allIterAudio = filteredSpeaking
-          .filter(s => s.hasAudio && typeof s[chartMetric] === 'number' && getCompressionIteration(s) === cfg.take);
-        const items = allIterAudio.slice(0, 20).reverse();
-        const avgVal = avgMetric(items, chartMetric);
-        const delta5d = computeRecentVs5DayDelta(allIterAudio, chartMetric);
-        return {
-          ...cfg,
-          items,
-          avg: avgVal !== null ? Math.round(avgVal) : null,
-          delta5d
-        };
+      const FIVE_MIN_MS = 5 * 60 * 1000;
+      const validItems = filteredSpeaking
+        .filter(s => s.hasAudio && typeof s[chartMetric] === 'number' && getCompressionIteration(s) !== null)
+        .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+
+      const drillGroups = [];
+      let currentGroup = null;
+      validItems.forEach(item => {
+        const iter = getCompressionIteration(item);
+        const ts = item.timestamp || 0;
+        if (
+          !currentGroup ||
+          (ts - currentGroup.lastTimestamp) > FIVE_MIN_MS ||
+          currentGroup.takes[iter]
+        ) {
+          currentGroup = {
+            date: item.date,
+            firstTimestamp: ts,
+            lastTimestamp: ts,
+            takes: {}
+          };
+          drillGroups.push(currentGroup);
+        } else {
+          currentGroup.lastTimestamp = ts;
+        }
+        currentGroup.takes[iter] = item;
       });
 
-      const allVals = seriesRaw.flatMap(sr => sr.items.map(s => s[chartMetric]));
+      const recentGroups = drillGroups.slice(-20);
+      const allVals = recentGroups.flatMap(g =>
+        Object.values(g.takes).map(item => item[chartMetric])
+      );
+
       if (allVals.length === 0) {
-        return { isMulti: true, series: seriesRaw.map(s => ({ ...s, points: [], polyline: '' })), totalPoints: 0, minVal: 0, maxVal: 100, metricMeta: activeMetricMeta, W, H };
+        const emptySeries = ITERATION_SERIES.map(cfg => ({
+          ...cfg,
+          points: [],
+          pointByGroup: {},
+          polyline: '',
+          avg: null,
+          delta5d: null
+        }));
+        return { isMulti: true, series: emptySeries, groups: [], totalPoints: 0, minVal: 0, maxVal: 100, metricMeta: activeMetricMeta, W, H };
       }
 
       const rawMin = Math.min(...allVals);
@@ -182,34 +208,54 @@ export default function SpeakingStatsSection({
       const minVal = Math.max(0, rawMin - pad);
       const maxVal = rawMax + pad;
       const span = Math.max(1, maxVal - minVal);
-      const maxLen = Math.max(1, ...seriesRaw.map(sr => sr.items.length));
+      const groupCount = recentGroups.length;
 
-      const series = seriesRaw.map(sr => {
-        const points = sr.items.map((item, idx) => {
-          const x = maxLen === 1
+      const series = ITERATION_SERIES.map(cfg => {
+        const allIterAudio = filteredSpeaking
+          .filter(s => s.hasAudio && typeof s[chartMetric] === 'number' && getCompressionIteration(s) === cfg.take);
+        const delta5d = computeRecentVs5DayDelta(allIterAudio, chartMetric);
+        const points = [];
+        const pointByGroup = {};
+
+        recentGroups.forEach((grp, colIdx) => {
+          const item = grp.takes[cfg.take];
+          if (!item) return;
+          const x = groupCount === 1
             ? W / 2
-            : padX + (idx / (maxLen - 1)) * innerW;
+            : padX + (colIdx / (groupCount - 1)) * innerW;
           const y = padY + (1 - (item[chartMetric] - minVal) / span) * innerH;
-          return {
+          const pt = {
             x: Number(x.toFixed(1)),
             y: Number(y.toFixed(1)),
+            groupIdx: colIdx,
             value: item[chartMetric],
             date: item.date,
             timestamp: item.timestamp,
-            label: `${sr.label} · ${item.label || '4/3/2'}`
+            label: `${cfg.label} · ${item.label || '4/3/2'}`
           };
+          points.push(pt);
+          pointByGroup[colIdx] = pt;
         });
+
+        const avgVal = points.length > 0
+          ? points.reduce((sum, p) => sum + p.value, 0) / points.length
+          : null;
+
         return {
-          ...sr,
+          ...cfg,
           points,
-          polyline: points.map(p => `${p.x},${p.y}`).join(' ')
+          pointByGroup,
+          polyline: points.map(p => `${p.x},${p.y}`).join(' '),
+          avg: avgVal !== null ? Math.round(avgVal) : null,
+          delta5d
         };
       });
 
       return {
         isMulti: true,
         series,
-        totalPoints: maxLen,
+        groups: recentGroups,
+        totalPoints: groupCount,
         minVal,
         maxVal,
         metricMeta: activeMetricMeta,
@@ -630,7 +676,7 @@ export default function SpeakingStatsSection({
                           />
                         )}
                         {sr.points.map((pt, i) => {
-                          const isHovered = hoveredIdx === i;
+                          const isHovered = hoveredIdx === pt.groupIdx;
                           return (
                             <circle
                               key={i}
@@ -682,9 +728,13 @@ export default function SpeakingStatsSection({
 
                   if (chartData.isMulti) {
                     const activeRows = chartData.series
-                      .map(sr => ({ sr, pt: sr.points[hoveredIdx] }))
+                      .map(sr => ({ sr, pt: sr.pointByGroup?.[hoveredIdx] }))
                       .filter(r => r.pt);
                     if (activeRows.length === 0) return null;
+                    const grp = chartData.groups?.[hoveredIdx];
+                    const timeStr = grp?.firstTimestamp
+                      ? new Date(grp.firstTimestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                      : '';
                     return (
                       <div
                         style={{
@@ -705,7 +755,7 @@ export default function SpeakingStatsSection({
                         }}
                       >
                         <div style={{ fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                          4/3/2 Drill #{hoveredIdx + 1} · {activeRows[0].pt.date}
+                          4/3/2 Drill #{hoveredIdx + 1} · {grp?.date || activeRows[0].pt.date}{timeStr ? ` · ${timeStr}` : ''}
                         </div>
                         {activeRows.map(({ sr, pt }) => (
                           <div key={sr.take} style={{ display: 'flex', alignItems: 'center', gap: '6px', lineHeight: 1.5 }}>
