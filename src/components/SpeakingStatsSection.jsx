@@ -90,25 +90,38 @@ export default function SpeakingStatsSection({
 
     let wpmDelta = null;
     let pauseDelta = null;
-    let deltaLabel = 'vs 5d avg';
+    let byIteration = null;
 
     if (exerciseFilter === 'compression') {
-      const iterBuckets = [1, 2, 3].map(take =>
-        audioSessions.filter(s => getCompressionIteration(s) === take)
-      );
-      const wpmDeltas = iterBuckets
-        .map(b => computeRecentVs5DayDelta(b, 'wpm'))
-        .filter(v => v !== null);
-      const pauseDeltas = iterBuckets
-        .map(b => computeRecentVs5DayDelta(b, 'pauseRatePct'))
-        .filter(v => v !== null);
-      wpmDelta = wpmDeltas.length > 0
-        ? Math.round(wpmDeltas.reduce((a, b) => a + b, 0) / wpmDeltas.length)
-        : null;
-      pauseDelta = pauseDeltas.length > 0
-        ? Math.round(pauseDeltas.reduce((a, b) => a + b, 0) / pauseDeltas.length)
-        : null;
-      deltaLabel = 'vs 5d avg (by iter)';
+      byIteration = ITERATION_SERIES.map(cfg => {
+        const iterAll = filteredSpeaking.filter(s => getCompressionIteration(s) === cfg.take);
+        const iterAudio = iterAll.filter(s => s.hasAudio);
+        const iterDur = iterAudio.reduce((sum, s) => sum + (s.totalDurationSec || 0), 0);
+        const iWpm = avgMetric(iterAudio, 'wpm');
+        const iNetWpm = avgMetric(iterAudio, 'netWpm');
+        const iPause = avgMetric(iterAudio, 'pauseRatePct');
+        const iMaxPause = avgMetric(iterAudio, 'longestPauseSec');
+        const iClarity = avgMetric(iterAudio, 'clarityPct');
+        const iFillers = avgMetric(iterAll, 'fillerCount');
+
+        return {
+          take: cfg.take,
+          label: cfg.label,
+          color: cfg.color,
+          count: iterAll.length,
+          audioCount: iterAudio.length,
+          totalMinutes: (iterDur / 60).toFixed(1),
+          avgWpm: iWpm !== null ? Math.round(iWpm) : null,
+          avgNetWpm: iNetWpm !== null ? Math.round(iNetWpm) : null,
+          wpmDelta: computeRecentVs5DayDelta(iterAudio, 'wpm'),
+          avgPauseRate: iPause !== null ? Math.round(iPause) : null,
+          avgLongestPause: iMaxPause !== null ? iMaxPause.toFixed(1) : null,
+          pauseDelta: computeRecentVs5DayDelta(iterAudio, 'pauseRatePct'),
+          avgClarity: iClarity !== null ? Math.round(iClarity) : null,
+          clarityDelta: computeRecentVs5DayDelta(iterAudio, 'clarityPct'),
+          avgFillers: iFillers !== null ? iFillers.toFixed(1) : null
+        };
+      });
     } else {
       wpmDelta = computeRecentVs5DayDelta(audioSessions, 'wpm');
       pauseDelta = computeRecentVs5DayDelta(audioSessions, 'pauseRatePct');
@@ -126,7 +139,8 @@ export default function SpeakingStatsSection({
       avgFillers: avgFillers !== null ? avgFillers.toFixed(1) : null,
       wpmDelta,
       pauseDelta,
-      deltaLabel
+      deltaLabel: 'vs 5d avg',
+      byIteration
     };
   }, [filteredSpeaking, exerciseFilter]);
 
@@ -316,55 +330,146 @@ export default function SpeakingStatsSection({
       ) : (
         <>
           {/* 4 KPI Summary Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '12px' }}>
-            <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
-              <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', fontWeight: '700' }}>🎙️ RECORDED SESSIONS</div>
-              <div style={{ fontSize: '24px', fontWeight: '800', color: '#fff', marginTop: '4px' }}>{speakingSummary.totalSessions}</div>
-              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                {speakingSummary.audioCount} with audio · {speakingSummary.totalMinutes} min recorded
+          {exerciseFilter === 'compression' && speakingSummary.byIteration ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+              {/* Card 1: Recorded Sessions by 4 / 3 / 2 */}
+              <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <span style={{ fontSize: '11.5px', color: 'var(--text-secondary)', fontWeight: '700' }}>🎙️ RECORDED SESSIONS</span>
+                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{speakingSummary.totalSessions} total · {speakingSummary.totalMinutes}m</span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {speakingSummary.byIteration.map(it => (
+                    <div key={it.take} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12.5px' }}>
+                      <span style={{ color: it.color, fontWeight: '700' }}>● {it.label}</span>
+                      <span style={{ color: '#fff', fontWeight: '700' }}>
+                        {it.count} <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '500' }}>({it.totalMinutes}m)</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
 
-            <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.25)' }}>
-              <div style={{ fontSize: '11.5px', color: '#7dd3fc', fontWeight: '700' }}>⚡ AVG SPEED (WPM)</div>
-              <div style={{ fontSize: '24px', fontWeight: '800', color: '#fff', marginTop: '4px', display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                <span>{speakingSummary.avgWpm !== null ? `${speakingSummary.avgWpm} WPM` : '—'}</span>
-                {speakingSummary.wpmDelta !== null && (
-                  <span style={{ fontSize: '12px', fontWeight: '700', color: speakingSummary.wpmDelta >= 0 ? '#6ee7b7' : '#fca5a5' }}>
-                    {speakingSummary.wpmDelta >= 0 ? `+${speakingSummary.wpmDelta}` : speakingSummary.wpmDelta} {speakingSummary.deltaLabel}
-                  </span>
-                )}
+              {/* Card 2: Avg Speed (WPM) by 4 / 3 / 2 */}
+              <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.25)' }}>
+                <div style={{ fontSize: '11.5px', color: '#7dd3fc', fontWeight: '700', marginBottom: '8px' }}>⚡ AVG SPEED (WPM)</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {speakingSummary.byIteration.map(it => (
+                    <div key={it.take} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', fontSize: '12.5px' }}>
+                      <span style={{ color: it.color, fontWeight: '700' }}>● {it.label}</span>
+                      <span style={{ color: '#fff', fontWeight: '800', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <span>{it.avgWpm !== null ? `${it.avgWpm} WPM` : '—'}</span>
+                        {it.avgNetWpm !== null && (
+                          <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)', fontWeight: '500' }}>({it.avgNetWpm})</span>
+                        )}
+                        {it.wpmDelta !== null && (
+                          <span style={{ fontSize: '10.5px', fontWeight: '700', color: it.wpmDelta >= 0 ? '#6ee7b7' : '#fca5a5' }}>
+                            {it.wpmDelta >= 0 ? `+${it.wpmDelta}` : it.wpmDelta}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                Net (active): {speakingSummary.avgNetWpm !== null ? `${speakingSummary.avgNetWpm} WPM` : '—'}
-              </div>
-            </div>
 
-            <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
-              <div style={{ fontSize: '11.5px', color: '#fcd34d', fontWeight: '700' }}>⏱️ AVG PAUSE RATE</div>
-              <div style={{ fontSize: '24px', fontWeight: '800', color: '#fff', marginTop: '4px', display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                <span>{speakingSummary.avgPauseRate !== null ? `${speakingSummary.avgPauseRate}%` : '—'}</span>
-                {speakingSummary.pauseDelta !== null && (
-                  <span style={{ fontSize: '12px', fontWeight: '700', color: speakingSummary.pauseDelta <= 0 ? '#6ee7b7' : '#fca5a5' }}>
-                    {speakingSummary.pauseDelta > 0 ? `+${speakingSummary.pauseDelta}%` : `${speakingSummary.pauseDelta}%`} {speakingSummary.deltaLabel}
-                  </span>
-                )}
+              {/* Card 3: Avg Pause Rate by 4 / 3 / 2 */}
+              <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
+                <div style={{ fontSize: '11.5px', color: '#fcd34d', fontWeight: '700', marginBottom: '8px' }}>⏱️ AVG PAUSE RATE</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {speakingSummary.byIteration.map(it => (
+                    <div key={it.take} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', fontSize: '12.5px' }}>
+                      <span style={{ color: it.color, fontWeight: '700' }}>● {it.label}</span>
+                      <span style={{ color: '#fff', fontWeight: '800', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <span>{it.avgPauseRate !== null ? `${it.avgPauseRate}%` : '—'}</span>
+                        {it.avgLongestPause !== null && (
+                          <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)', fontWeight: '500' }}>(max {it.avgLongestPause}s)</span>
+                        )}
+                        {it.pauseDelta !== null && (
+                          <span style={{ fontSize: '10.5px', fontWeight: '700', color: it.pauseDelta <= 0 ? '#6ee7b7' : '#fca5a5' }}>
+                            {it.pauseDelta > 0 ? `+${it.pauseDelta}%` : `${it.pauseDelta}%`}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                Avg longest pause: {speakingSummary.avgLongestPause !== null ? `${speakingSummary.avgLongestPause}s` : '—'}
-              </div>
-            </div>
 
-            <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(168, 85, 247, 0.08)', border: '1px solid rgba(168, 85, 247, 0.25)' }}>
-              <div style={{ fontSize: '11.5px', color: '#e9d5ff', fontWeight: '700' }}>🎯 AVG CLARITY &amp; FILLERS</div>
-              <div style={{ fontSize: '24px', fontWeight: '800', color: '#fff', marginTop: '4px' }}>
-                {speakingSummary.avgClarity !== null ? `${speakingSummary.avgClarity}%` : '—'}
-              </div>
-              <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                Avg fillers/session: {speakingSummary.avgFillers ?? '—'}
+              {/* Card 4: Avg Clarity & Fillers by 4 / 3 / 2 */}
+              <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(168, 85, 247, 0.08)', border: '1px solid rgba(168, 85, 247, 0.25)' }}>
+                <div style={{ fontSize: '11.5px', color: '#e9d5ff', fontWeight: '700', marginBottom: '8px' }}>🎯 AVG CLARITY &amp; FILLERS</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {speakingSummary.byIteration.map(it => (
+                    <div key={it.take} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', fontSize: '12.5px' }}>
+                      <span style={{ color: it.color, fontWeight: '700' }}>● {it.label}</span>
+                      <span style={{ color: '#fff', fontWeight: '800', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <span>{it.avgClarity !== null ? `${it.avgClarity}%` : '—'}</span>
+                        {it.avgFillers !== null && (
+                          <span style={{ fontSize: '10.5px', color: 'var(--text-secondary)', fontWeight: '500' }}>· {it.avgFillers}f</span>
+                        )}
+                        {it.clarityDelta !== null && (
+                          <span style={{ fontSize: '10.5px', fontWeight: '700', color: it.clarityDelta >= 0 ? '#6ee7b7' : '#fca5a5' }}>
+                            {it.clarityDelta > 0 ? `+${it.clarityDelta}%` : `${it.clarityDelta}%`}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '12px' }}>
+              <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', fontWeight: '700' }}>🎙️ RECORDED SESSIONS</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#fff', marginTop: '4px' }}>{speakingSummary.totalSessions}</div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                  {speakingSummary.audioCount} with audio · {speakingSummary.totalMinutes} min recorded
+                </div>
+              </div>
+
+              <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.25)' }}>
+                <div style={{ fontSize: '11.5px', color: '#7dd3fc', fontWeight: '700' }}>⚡ AVG SPEED (WPM)</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#fff', marginTop: '4px', display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+                  <span>{speakingSummary.avgWpm !== null ? `${speakingSummary.avgWpm} WPM` : '—'}</span>
+                  {speakingSummary.wpmDelta !== null && (
+                    <span style={{ fontSize: '12px', fontWeight: '700', color: speakingSummary.wpmDelta >= 0 ? '#6ee7b7' : '#fca5a5' }}>
+                      {speakingSummary.wpmDelta >= 0 ? `+${speakingSummary.wpmDelta}` : speakingSummary.wpmDelta} {speakingSummary.deltaLabel}
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  Net (active): {speakingSummary.avgNetWpm !== null ? `${speakingSummary.avgNetWpm} WPM` : '—'}
+                </div>
+              </div>
+
+              <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
+                <div style={{ fontSize: '11.5px', color: '#fcd34d', fontWeight: '700' }}>⏱️ AVG PAUSE RATE</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#fff', marginTop: '4px', display: 'flex', alignItems: 'baseline', gap: '8px' }}>
+                  <span>{speakingSummary.avgPauseRate !== null ? `${speakingSummary.avgPauseRate}%` : '—'}</span>
+                  {speakingSummary.pauseDelta !== null && (
+                    <span style={{ fontSize: '12px', fontWeight: '700', color: speakingSummary.pauseDelta <= 0 ? '#6ee7b7' : '#fca5a5' }}>
+                      {speakingSummary.pauseDelta > 0 ? `+${speakingSummary.pauseDelta}%` : `${speakingSummary.pauseDelta}%`} {speakingSummary.deltaLabel}
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  Avg longest pause: {speakingSummary.avgLongestPause !== null ? `${speakingSummary.avgLongestPause}s` : '—'}
+                </div>
+              </div>
+
+              <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(168, 85, 247, 0.08)', border: '1px solid rgba(168, 85, 247, 0.25)' }}>
+                <div style={{ fontSize: '11.5px', color: '#e9d5ff', fontWeight: '700' }}>🎯 AVG CLARITY &amp; FILLERS</div>
+                <div style={{ fontSize: '24px', fontWeight: '800', color: '#fff', marginTop: '4px' }}>
+                  {speakingSummary.avgClarity !== null ? `${speakingSummary.avgClarity}%` : '—'}
+                </div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  Avg fillers/session: {speakingSummary.avgFillers ?? '—'}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Trend Chart */}
           {hasChartData && (
