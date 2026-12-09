@@ -29,6 +29,17 @@ function avgMetric(arr, key) {
   return vals.reduce((a, b) => a + b, 0) / vals.length;
 }
 
+function computeRecentVs5DayDelta(sessionsNewestFirst, metricKey) {
+  if (!Array.isArray(sessionsNewestFirst) || sessionsNewestFirst.length < 2) return null;
+  const recent5 = sessionsNewestFirst.slice(0, 5);
+  const cutoff = Date.now() - 5 * 24 * 60 * 60 * 1000;
+  const last5Days = sessionsNewestFirst.filter(s => (s.timestamp || 0) >= cutoff);
+  const recentAvg = avgMetric(recent5, metricKey);
+  const fiveDayAvg = avgMetric(last5Days, metricKey);
+  if (recentAvg === null || fiveDayAvg === null) return null;
+  return Math.round(recentAvg - fiveDayAvg);
+}
+
 function downloadBlob(content, filename, mimeType) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
@@ -77,14 +88,31 @@ export default function SpeakingStatsSection({
     const avgClarity = avgMetric(audioSessions, 'clarityPct');
     const avgFillers = avgMetric(filteredSpeaking, 'fillerCount');
 
-    const recent5 = audioSessions.slice(0, 5);
-    const prev5 = audioSessions.slice(5, 10);
-    const wpmDelta = recent5.length > 0 && prev5.length > 0
-      ? Math.round((avgMetric(recent5, 'wpm') || 0) - (avgMetric(prev5, 'wpm') || 0))
-      : null;
-    const pauseDelta = recent5.length > 0 && prev5.length > 0
-      ? Math.round((avgMetric(recent5, 'pauseRatePct') || 0) - (avgMetric(prev5, 'pauseRatePct') || 0))
-      : null;
+    let wpmDelta = null;
+    let pauseDelta = null;
+    let deltaLabel = 'vs 5d avg';
+
+    if (exerciseFilter === 'compression') {
+      const iterBuckets = [1, 2, 3].map(take =>
+        audioSessions.filter(s => getCompressionIteration(s) === take)
+      );
+      const wpmDeltas = iterBuckets
+        .map(b => computeRecentVs5DayDelta(b, 'wpm'))
+        .filter(v => v !== null);
+      const pauseDeltas = iterBuckets
+        .map(b => computeRecentVs5DayDelta(b, 'pauseRatePct'))
+        .filter(v => v !== null);
+      wpmDelta = wpmDeltas.length > 0
+        ? Math.round(wpmDeltas.reduce((a, b) => a + b, 0) / wpmDeltas.length)
+        : null;
+      pauseDelta = pauseDeltas.length > 0
+        ? Math.round(pauseDeltas.reduce((a, b) => a + b, 0) / pauseDeltas.length)
+        : null;
+      deltaLabel = 'vs 5d avg (by iter)';
+    } else {
+      wpmDelta = computeRecentVs5DayDelta(audioSessions, 'wpm');
+      pauseDelta = computeRecentVs5DayDelta(audioSessions, 'pauseRatePct');
+    }
 
     return {
       totalSessions: filteredSpeaking.length,
@@ -97,9 +125,10 @@ export default function SpeakingStatsSection({
       avgClarity: avgClarity !== null ? Math.round(avgClarity) : null,
       avgFillers: avgFillers !== null ? avgFillers.toFixed(1) : null,
       wpmDelta,
-      pauseDelta
+      pauseDelta,
+      deltaLabel
     };
-  }, [filteredSpeaking]);
+  }, [filteredSpeaking, exerciseFilter]);
 
   // Build chart data: 3 distinct lines when 4/3/2 is selected, 1 line otherwise
   const chartData = useMemo(() => {
@@ -113,15 +142,16 @@ export default function SpeakingStatsSection({
 
     if (exerciseFilter === 'compression') {
       const seriesRaw = ITERATION_SERIES.map(cfg => {
-        const items = filteredSpeaking
-          .filter(s => s.hasAudio && typeof s[chartMetric] === 'number' && getCompressionIteration(s) === cfg.take)
-          .slice(0, 20)
-          .reverse();
+        const allIterAudio = filteredSpeaking
+          .filter(s => s.hasAudio && typeof s[chartMetric] === 'number' && getCompressionIteration(s) === cfg.take);
+        const items = allIterAudio.slice(0, 20).reverse();
         const avgVal = avgMetric(items, chartMetric);
+        const delta5d = computeRecentVs5DayDelta(allIterAudio, chartMetric);
         return {
           ...cfg,
           items,
-          avg: avgVal !== null ? Math.round(avgVal) : null
+          avg: avgVal !== null ? Math.round(avgVal) : null,
+          delta5d
         };
       });
 
@@ -301,7 +331,7 @@ export default function SpeakingStatsSection({
                 <span>{speakingSummary.avgWpm !== null ? `${speakingSummary.avgWpm} WPM` : '—'}</span>
                 {speakingSummary.wpmDelta !== null && (
                   <span style={{ fontSize: '12px', fontWeight: '700', color: speakingSummary.wpmDelta >= 0 ? '#6ee7b7' : '#fca5a5' }}>
-                    {speakingSummary.wpmDelta >= 0 ? `+${speakingSummary.wpmDelta}` : speakingSummary.wpmDelta} vs prev 5
+                    {speakingSummary.wpmDelta >= 0 ? `+${speakingSummary.wpmDelta}` : speakingSummary.wpmDelta} {speakingSummary.deltaLabel}
                   </span>
                 )}
               </div>
@@ -316,7 +346,7 @@ export default function SpeakingStatsSection({
                 <span>{speakingSummary.avgPauseRate !== null ? `${speakingSummary.avgPauseRate}%` : '—'}</span>
                 {speakingSummary.pauseDelta !== null && (
                   <span style={{ fontSize: '12px', fontWeight: '700', color: speakingSummary.pauseDelta <= 0 ? '#6ee7b7' : '#fca5a5' }}>
-                    {speakingSummary.pauseDelta > 0 ? `+${speakingSummary.pauseDelta}%` : `${speakingSummary.pauseDelta}%`} vs prev 5
+                    {speakingSummary.pauseDelta > 0 ? `+${speakingSummary.pauseDelta}%` : `${speakingSummary.pauseDelta}%`} {speakingSummary.deltaLabel}
                   </span>
                 )}
               </div>
@@ -390,6 +420,15 @@ export default function SpeakingStatsSection({
                       <span>
                         avg: {sr.avg !== null ? `${sr.avg}${chartData.metricMeta.unit}` : '—'} ({sr.points.length})
                       </span>
+                      {sr.delta5d !== null && (() => {
+                        const isGood = chartMetric === 'pauseRatePct' ? sr.delta5d <= 0 : sr.delta5d >= 0;
+                        const unit = chartMetric === 'pauseRatePct' || chartMetric === 'clarityPct' ? '%' : '';
+                        return (
+                          <span style={{ fontWeight: '700', color: isGood ? '#6ee7b7' : '#fca5a5' }}>
+                            {sr.delta5d > 0 ? `+${sr.delta5d}${unit}` : `${sr.delta5d}${unit}`} vs 5d
+                          </span>
+                        );
+                      })()}
                     </span>
                   ))}
                 </div>
