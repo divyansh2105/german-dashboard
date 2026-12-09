@@ -370,8 +370,10 @@ export function useSpeakingTimerTools({
       });
       recordSpeakingStat({
         exerciseType: 'compression',
-        label: `Compression Take #${stepIdx + 1} (${targetSec}s)`,
-        stats
+        label: `4/3/2 Take #${stepIdx + 1} (${targetSec}s)`,
+        stats,
+        takeNumber: stepIdx + 1,
+        targetSec
       });
       setCompressionTakes(prev => [
         ...prev,

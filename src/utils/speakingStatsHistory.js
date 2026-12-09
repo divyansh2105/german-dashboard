@@ -30,7 +30,13 @@ export function saveSpeakingStatsHistory(list) {
   }
 }
 
-export function recordSpeakingStat({ exerciseType = 'speaking', label = '', stats }) {
+export function recordSpeakingStat({
+  exerciseType = 'speaking',
+  label = '',
+  stats,
+  takeNumber = null,
+  targetSec = null
+}) {
   if (!stats) return null;
   if (!stats.hasAudio && (stats.wordCount || 0) < 3) return null;
 
@@ -41,6 +47,8 @@ export function recordSpeakingStat({ exerciseType = 'speaking', label = '', stat
 
   const connectorsFound = Array.isArray(stats.connectorsFound) ? stats.connectorsFound : [];
   const cleanLabel = String(label || '').trim().slice(0, 100);
+  const parsedTake = [1, 2, 3].includes(Number(takeNumber)) ? Number(takeNumber) : null;
+  const parsedTargetSec = typeof targetSec === 'number' && targetSec > 0 ? targetSec : null;
 
   const entry = {
     id: `spk_${timestamp}_${Math.random().toString(36).slice(2, 8)}`,
@@ -48,6 +56,8 @@ export function recordSpeakingStat({ exerciseType = 'speaking', label = '', stat
     date: getLocalDateStr(timestamp),
     exerciseType,
     label: cleanLabel,
+    ...(parsedTake ? { takeNumber: parsedTake } : {}),
+    ...(parsedTargetSec ? { targetSec: parsedTargetSec } : {}),
     hasAudio: Boolean(stats.hasAudio),
     totalDurationSec: stats.hasAudio ? (stats.totalDurationSec ?? null) : null,
     activeSpeakingSec: stats.hasAudio ? (stats.activeSpeakingSec ?? null) : null,
@@ -81,6 +91,18 @@ export function recordSpeakingStat({ exerciseType = 'speaking', label = '', stat
   }
 
   return entry;
+}
+
+export function getCompressionIteration(entry) {
+  if (!entry || entry.exerciseType !== 'compression') return null;
+  if ([1, 2, 3].includes(Number(entry.takeNumber))) {
+    return Number(entry.takeNumber);
+  }
+  const label = String(entry.label || '');
+  if (/take\s*#?\s*1|\(120s\)/i.test(label)) return 1;
+  if (/take\s*#?\s*2|\(90s\)/i.test(label)) return 2;
+  if (/take\s*#?\s*3|\(60s\)/i.test(label)) return 3;
+  return null;
 }
 
 function escapeCsvCell(val) {
