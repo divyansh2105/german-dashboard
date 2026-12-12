@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { speakingHistoryToCsv, getCompressionIteration } from '../utils/speakingStatsHistory';
 
 export const EXERCISE_TYPE_META = {
@@ -66,6 +66,38 @@ export default function SpeakingStatsSection({
   const [chartMetric, setChartMetric] = useState('wpm');
   const [hoveredIdx, setHoveredIdx] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const chartContainerRef = useRef(null);
+  const [chartWidth, setChartWidth] = useState(900);
+
+  useEffect(() => {
+    const el = chartContainerRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0) {
+        setChartWidth(Math.max(320, Math.round(rect.width)));
+      }
+    };
+
+    updateWidth();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(entries => {
+        for (const entry of entries) {
+          const w = entry.contentRect?.width;
+          if (w && w > 0) {
+            setChartWidth(Math.max(320, Math.round(w)));
+          }
+        }
+      });
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+
+    window.addEventListener('resize', updateWidth);
+    return () => window.removeEventListener('resize', updateWidth);
+  }, [filteredSpeaking.length, exerciseFilter]);
 
   // Filter strictly separates non-4/3/2 ('all' & specific modes) from 4/3/2 ('compression')
   const filteredSpeaking = useMemo(() => {
@@ -149,12 +181,14 @@ export default function SpeakingStatsSection({
   // Build chart data: 3 distinct lines when 4/3/2 is selected, 1 line otherwise
   const chartData = useMemo(() => {
     const activeMetricMeta = CHART_METRICS.find(m => m.id === chartMetric) || CHART_METRICS[0];
-    const W = 640;
-    const H = 160;
-    const padX = 28;
-    const padY = 18;
-    const innerW = W - padX * 2;
-    const innerH = H - padY * 2;
+    const W = chartWidth;
+    const H = 210;
+    const padLeft = 36;
+    const padRight = 16;
+    const padTop = 20;
+    const padBottom = 20;
+    const innerW = Math.max(100, W - padLeft - padRight);
+    const innerH = H - padTop - padBottom;
 
     if (exerciseFilter === 'compression') {
       const FIVE_MIN_MS = 5 * 60 * 1000;
@@ -185,7 +219,7 @@ export default function SpeakingStatsSection({
         currentGroup.takes[iter] = item;
       });
 
-      const recentGroups = drillGroups.slice(-20);
+      const recentGroups = drillGroups;
       const allVals = recentGroups.flatMap(g =>
         Object.values(g.takes).map(item => item[chartMetric])
       );
@@ -199,7 +233,7 @@ export default function SpeakingStatsSection({
           avg: null,
           delta5d: null
         }));
-        return { isMulti: true, series: emptySeries, groups: [], totalPoints: 0, minVal: 0, maxVal: 100, metricMeta: activeMetricMeta, W, H };
+        return { isMulti: true, series: emptySeries, groups: [], totalPoints: 0, minVal: 0, maxVal: 100, metricMeta: activeMetricMeta, W, H, padLeft, padRight, padTop, padBottom, innerW, innerH, dotRadius: 4.5 };
       }
 
       const rawMin = Math.min(...allVals);
@@ -209,6 +243,7 @@ export default function SpeakingStatsSection({
       const maxVal = rawMax + pad;
       const span = Math.max(1, maxVal - minVal);
       const groupCount = recentGroups.length;
+      const dotRadius = groupCount > 50 ? 2.5 : (groupCount > 25 ? 3.5 : 4.5);
 
       const series = ITERATION_SERIES.map(cfg => {
         const allIterAudio = filteredSpeaking
@@ -221,9 +256,9 @@ export default function SpeakingStatsSection({
           const item = grp.takes[cfg.take];
           if (!item) return;
           const x = groupCount === 1
-            ? W / 2
-            : padX + (colIdx / (groupCount - 1)) * innerW;
-          const y = padY + (1 - (item[chartMetric] - minVal) / span) * innerH;
+            ? padLeft + innerW / 2
+            : padLeft + (colIdx / (groupCount - 1)) * innerW;
+          const y = padTop + (1 - (item[chartMetric] - minVal) / span) * innerH;
           const pt = {
             x: Number(x.toFixed(1)),
             y: Number(y.toFixed(1)),
@@ -260,17 +295,23 @@ export default function SpeakingStatsSection({
         maxVal,
         metricMeta: activeMetricMeta,
         W,
-        H
+        H,
+        padLeft,
+        padRight,
+        padTop,
+        padBottom,
+        innerW,
+        innerH,
+        dotRadius
       };
     }
 
     const recentAudio = filteredSpeaking
       .filter(s => s.hasAudio && typeof s[chartMetric] === 'number')
-      .slice(0, 20)
       .reverse();
 
     if (recentAudio.length === 0) {
-      return { isMulti: false, points: [], polyline: '', minVal: 0, maxVal: 100, metricMeta: activeMetricMeta, W, H };
+      return { isMulti: false, points: [], polyline: '', minVal: 0, maxVal: 100, metricMeta: activeMetricMeta, W, H, padLeft, padRight, padTop, padBottom, innerW, innerH, dotRadius: 4.5 };
     }
 
     const vals = recentAudio.map(s => s[chartMetric]);
@@ -280,10 +321,11 @@ export default function SpeakingStatsSection({
     const minVal = Math.max(0, rawMin - pad);
     const maxVal = rawMax + pad;
     const span = Math.max(1, maxVal - minVal);
+    const dotRadius = recentAudio.length > 50 ? 2.5 : (recentAudio.length > 25 ? 3.5 : 4.5);
 
     const points = recentAudio.map((item, idx) => {
-      const x = recentAudio.length === 1 ? W / 2 : padX + (idx / (recentAudio.length - 1)) * innerW;
-      const y = padY + (1 - (item[chartMetric] - minVal) / span) * innerH;
+      const x = recentAudio.length === 1 ? padLeft + innerW / 2 : padLeft + (idx / (recentAudio.length - 1)) * innerW;
+      const y = padTop + (1 - (item[chartMetric] - minVal) / span) * innerH;
       return {
         x: Number(x.toFixed(1)),
         y: Number(y.toFixed(1)),
@@ -295,8 +337,8 @@ export default function SpeakingStatsSection({
     });
 
     const polyline = points.map(p => `${p.x},${p.y}`).join(' ');
-    return { isMulti: false, points, polyline, minVal, maxVal, metricMeta: activeMetricMeta, W, H };
-  }, [filteredSpeaking, chartMetric, exerciseFilter]);
+    return { isMulti: false, points, polyline, minVal, maxVal, metricMeta: activeMetricMeta, W, H, padLeft, padRight, padTop, padBottom, innerW, innerH, dotRadius };
+  }, [filteredSpeaking, chartMetric, exerciseFilter, chartWidth]);
 
   const hasChartData = chartData.isMulti
     ? chartData.series.some(s => s.points.length > 0)
@@ -555,8 +597,8 @@ export default function SpeakingStatsSection({
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
                 <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#fff' }}>
                   {chartData.isMulti
-                    ? `📈 4/3/2 Iterations (Last ${chartData.totalPoints} Drills) — ${chartData.metricMeta.label}`
-                    : `📈 Last ${chartData.points.length} Audio Sessions — ${chartData.metricMeta.label}`}
+                    ? `📈 4/3/2 Iterations (${chartData.totalPoints} Drills) — ${chartData.metricMeta.label}`
+                    : `📈 ${chartData.points.length} Audio Sessions — ${chartData.metricMeta.label}`}
                 </span>
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                   {CHART_METRICS.map(m => (
@@ -618,43 +660,48 @@ export default function SpeakingStatsSection({
               )}
 
               <div
-                style={{ position: 'relative' }}
+                ref={chartContainerRef}
+                style={{ position: 'relative', width: '100%' }}
                 onMouseMove={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
                   if (!rect.width) return;
-                  const svgX = ((e.clientX - rect.left) / rect.width) * chartData.W;
+                  const mouseX = e.clientX - rect.left;
                   const count = chartData.isMulti ? chartData.totalPoints : chartData.points.length;
                   if (count <= 0) return;
                   if (count === 1) {
                     setHoveredIdx(0);
                     return;
                   }
-                  const padX = 28;
-                  const innerW = chartData.W - padX * 2;
-                  const ratio = Math.max(0, Math.min(1, (svgX - padX) / innerW));
+                  const ratio = Math.max(0, Math.min(1, (mouseX - chartData.padLeft) / chartData.innerW));
                   const idx = Math.round(ratio * (count - 1));
                   setHoveredIdx(Math.max(0, Math.min(count - 1, idx)));
                 }}
                 onMouseLeave={() => setHoveredIdx(null)}
               >
-                <svg viewBox={`0 0 ${chartData.W} ${chartData.H}`} style={{ width: '100%', height: '165px', display: 'block', overflow: 'visible', cursor: 'crosshair' }}>
-                  <line x1="28" y1="18" x2="612" y2="18" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
-                  <line x1="28" y1="80" x2="612" y2="80" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
-                  <line x1="28" y1="142" x2="612" y2="142" stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
-                  <text x="4" y="22" fill="rgba(255,255,255,0.45)" fontSize="10">{chartData.maxVal}</text>
-                  <text x="4" y="145" fill="rgba(255,255,255,0.45)" fontSize="10">{chartData.minVal}</text>
+                <svg
+                  width={chartData.W}
+                  height={chartData.H}
+                  viewBox={`0 0 ${chartData.W} ${chartData.H}`}
+                  style={{ width: '100%', height: `${chartData.H}px`, display: 'block', overflow: 'visible', cursor: 'crosshair' }}
+                >
+                  <line x1={chartData.padLeft} y1={chartData.padTop} x2={chartData.W - chartData.padRight} y2={chartData.padTop} stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
+                  <line x1={chartData.padLeft} y1={chartData.padTop + chartData.innerH / 2} x2={chartData.W - chartData.padRight} y2={chartData.padTop + chartData.innerH / 2} stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
+                  <line x1={chartData.padLeft} y1={chartData.H - chartData.padBottom} x2={chartData.W - chartData.padRight} y2={chartData.H - chartData.padBottom} stroke="rgba(255,255,255,0.08)" strokeDasharray="3 3" />
+                  <text x="4" y={chartData.padTop + 4} fill="rgba(255,255,255,0.45)" fontSize="10">{chartData.maxVal}</text>
+                  <text x="4" y={chartData.padTop + chartData.innerH / 2 + 4} fill="rgba(255,255,255,0.35)" fontSize="10">{Math.round((chartData.minVal + chartData.maxVal) / 2)}</text>
+                  <text x="4" y={chartData.H - chartData.padBottom + 4} fill="rgba(255,255,255,0.45)" fontSize="10">{chartData.minVal}</text>
 
                   {hoveredIdx !== null && (() => {
                     const guideX = chartData.isMulti
-                      ? (chartData.totalPoints <= 1 ? chartData.W / 2 : 28 + (hoveredIdx / (chartData.totalPoints - 1)) * (chartData.W - 56))
+                      ? (chartData.totalPoints <= 1 ? chartData.padLeft + chartData.innerW / 2 : chartData.padLeft + (hoveredIdx / (chartData.totalPoints - 1)) * chartData.innerW)
                       : chartData.points[hoveredIdx]?.x;
                     if (typeof guideX !== 'number') return null;
                     return (
                       <line
                         x1={guideX}
-                        y1="14"
+                        y1={chartData.padTop - 4}
                         x2={guideX}
-                        y2="146"
+                        y2={chartData.H - chartData.padBottom + 4}
                         stroke="rgba(255,255,255,0.3)"
                         strokeWidth="1"
                         strokeDasharray="3 3"
@@ -682,7 +729,7 @@ export default function SpeakingStatsSection({
                               key={i}
                               cx={pt.x}
                               cy={pt.y}
-                              r={isHovered ? 6.5 : 4.5}
+                              r={isHovered ? chartData.dotRadius + 2 : chartData.dotRadius}
                               fill={sr.color}
                               stroke={isHovered ? '#fff' : '#0f172a'}
                               strokeWidth={isHovered ? 2 : 1.5}
@@ -710,7 +757,7 @@ export default function SpeakingStatsSection({
                             key={i}
                             cx={pt.x}
                             cy={pt.y}
-                            r={isHovered ? 6.5 : 4.5}
+                            r={isHovered ? chartData.dotRadius + 2 : chartData.dotRadius}
                             fill={chartData.metricMeta.color}
                             stroke={isHovered ? '#fff' : '#0f172a'}
                             strokeWidth={isHovered ? 2 : 1.5}
@@ -723,7 +770,8 @@ export default function SpeakingStatsSection({
 
                 {hoveredIdx !== null && (() => {
                   const count = chartData.isMulti ? chartData.totalPoints : chartData.points.length;
-                  const pctX = count <= 1 ? 50 : ((28 + (hoveredIdx / (count - 1)) * (chartData.W - 56)) / chartData.W) * 100;
+                  const xPx = count <= 1 ? chartData.padLeft + chartData.innerW / 2 : chartData.padLeft + (hoveredIdx / (count - 1)) * chartData.innerW;
+                  const pctX = (xPx / chartData.W) * 100;
                   const clampedLeft = Math.max(12, Math.min(88, pctX));
 
                   if (chartData.isMulti) {
