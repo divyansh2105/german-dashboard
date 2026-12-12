@@ -69,6 +69,18 @@ export default function SpeakingStatsSection({
   const chartContainerRef = useRef(null);
   const [chartWidth, setChartWidth] = useState(900);
 
+  // Filter strictly separates non-4/3/2 ('all' & specific modes) from 4/3/2 ('compression')
+  const filteredSpeaking = useMemo(() => {
+    const sorted = [...speakingHistory].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    if (exerciseFilter === 'compression') {
+      return sorted.filter(item => item.exerciseType === 'compression');
+    }
+    if (exerciseFilter === 'all') {
+      return sorted.filter(item => item.exerciseType !== 'compression');
+    }
+    return sorted.filter(item => item.exerciseType === exerciseFilter);
+  }, [speakingHistory, exerciseFilter]);
+
   useEffect(() => {
     const el = chartContainerRef.current;
     if (!el) return;
@@ -98,18 +110,6 @@ export default function SpeakingStatsSection({
     window.addEventListener('resize', updateWidth);
     return () => window.removeEventListener('resize', updateWidth);
   }, [filteredSpeaking.length, exerciseFilter]);
-
-  // Filter strictly separates non-4/3/2 ('all' & specific modes) from 4/3/2 ('compression')
-  const filteredSpeaking = useMemo(() => {
-    const sorted = [...speakingHistory].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-    if (exerciseFilter === 'compression') {
-      return sorted.filter(item => item.exerciseType === 'compression');
-    }
-    if (exerciseFilter === 'all') {
-      return sorted.filter(item => item.exerciseType !== 'compression');
-    }
-    return sorted.filter(item => item.exerciseType === exerciseFilter);
-  }, [speakingHistory, exerciseFilter]);
 
   const speakingSummary = useMemo(() => {
     const audioSessions = filteredSpeaking.filter(s => s.hasAudio);
