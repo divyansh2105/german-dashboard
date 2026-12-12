@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { speakingHistoryToCsv, getCompressionIteration } from '../utils/speakingStatsHistory';
+import { speakingHistoryToCsv, getCompressionIteration, isExcludedSpeakingStat } from '../utils/speakingStatsHistory';
 
 export const EXERCISE_TYPE_META = {
   all: { label: 'All Modes', icon: '🌐', color: '#38bdf8' },
@@ -70,8 +70,13 @@ export default function SpeakingStatsSection({
   const [chartWidth, setChartWidth] = useState(900);
 
   // Filter strictly separates non-4/3/2 ('all' & specific modes) from 4/3/2 ('compression')
+  const visibleHistory = useMemo(
+    () => speakingHistory.filter(item => !isExcludedSpeakingStat(item)),
+    [speakingHistory]
+  );
+
   const filteredSpeaking = useMemo(() => {
-    const sorted = [...speakingHistory].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    const sorted = [...visibleHistory].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     if (exerciseFilter === 'compression') {
       return sorted.filter(item => item.exerciseType === 'compression');
     }
@@ -79,7 +84,7 @@ export default function SpeakingStatsSection({
       return sorted.filter(item => item.exerciseType !== 'compression');
     }
     return sorted.filter(item => item.exerciseType === exerciseFilter);
-  }, [speakingHistory, exerciseFilter]);
+  }, [visibleHistory, exerciseFilter]);
 
   useEffect(() => {
     const el = chartContainerRef.current;
@@ -418,8 +423,8 @@ export default function SpeakingStatsSection({
       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
         {Object.entries(EXERCISE_TYPE_META).map(([key, meta]) => {
           const count = key === 'all'
-            ? speakingHistory.filter(s => s.exerciseType !== 'compression').length
-            : speakingHistory.filter(s => s.exerciseType === key).length;
+            ? visibleHistory.filter(s => s.exerciseType !== 'compression').length
+            : visibleHistory.filter(s => s.exerciseType === key).length;
           const active = exerciseFilter === key;
           return (
             <button
@@ -878,7 +883,7 @@ export default function SpeakingStatsSection({
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredSpeaking.slice(0, 30).map((s) => {
+                  {filteredSpeaking.map((s) => {
                     const meta = EXERCISE_TYPE_META[s.exerciseType] || { icon: '🎙️', label: s.exerciseType, color: '#94a3b8' };
                     return (
                       <tr key={s.id}>

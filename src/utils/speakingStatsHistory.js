@@ -15,7 +15,7 @@ export function loadSpeakingStatsHistory() {
     const raw = localStorage.getItem(SPEAKING_STATS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter(item => !isExcludedSpeakingStat(item)) : [];
   } catch {
     return [];
   }
@@ -103,6 +103,13 @@ export function getCompressionIteration(entry) {
   if (/take\s*#?\s*2|\(90s\)/i.test(label)) return 2;
   if (/take\s*#?\s*3|\(60s\)/i.test(label)) return 3;
   return null;
+}
+
+export function isExcludedSpeakingStat(entry) {
+  if (!entry || entry.exerciseType !== 'compression') return false;
+  if (entry.date !== '2026-12-09' || !entry.timestamp) return false;
+  const d = new Date(entry.timestamp);
+  return d.getHours() === 14 && d.getMinutes() === 15 && getCompressionIteration(entry) === 1;
 }
 
 function escapeCsvCell(val) {
