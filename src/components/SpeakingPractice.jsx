@@ -564,11 +564,13 @@ export default function SpeakingPractice() {
       setShowGroqKeyModal(true);
     },
     speakGermanText,
-    promptContext: [...messages].reverse().find(m => m.sender === 'ai')?.text || '',
+    promptContext: mode === 'evaluate'
+      ? (activeTopicHelp ? `${activeTopicHelp.title}: ${activeTopicHelp.prompt}` : '')
+      : ([...messages].reverse().find(m => m.role === 'model' || m.sender === 'ai')?.text || ''),
     isRecording: isWhisperRecording || isListening,
     mediaStream: activeStream,
     liveTranscript: userInput,
-    resetKey: messages.length,
+    resetKey: `${mode}_${messages.length}_${activeTopicHelp?.title || ''}`,
     onStartRecording: async () => {
       if (sttEngine === 'whisper') {
         if (!isWhisperRecording) await toggleWhisperRecording();
@@ -1403,6 +1405,12 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
             {/* Input area */}
             {!evaluationResult && !isLoading && (
               <form onSubmit={handleEvaluateParagraph} style={{ display: 'flex', flexDirection: 'column', gap: '16px', flexGrow: 1 }}>
+                <CompressionDrillPanel tools={convTimerTools} speakGermanText={speakGermanText} />
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <TimerToolButtons tools={convTimerTools} />
+                </div>
+
                 {(isWhisperRecording || isWhisperTranscribing || whisperError) && (
                   <div style={{
                     padding: '9px 14px',
