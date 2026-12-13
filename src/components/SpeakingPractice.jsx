@@ -564,13 +564,13 @@ export default function SpeakingPractice() {
       setShowGroqKeyModal(true);
     },
     speakGermanText,
-    promptContext: mode === 'evaluate'
+    promptContext: activeMode === 'evaluation'
       ? (activeTopicHelp ? `${activeTopicHelp.title}: ${activeTopicHelp.prompt}` : '')
       : ([...messages].reverse().find(m => m.role === 'model' || m.sender === 'ai')?.text || ''),
     isRecording: isWhisperRecording || isListening,
     mediaStream: activeStream,
     liveTranscript: userInput,
-    resetKey: `${mode}_${messages.length}_${activeTopicHelp?.title || ''}`,
+    resetKey: `${activeMode}_${messages.length}_${activeTopicHelp?.title || ''}`,
     onStartRecording: async () => {
       if (sttEngine === 'whisper') {
         if (!isWhisperRecording) await toggleWhisperRecording();
