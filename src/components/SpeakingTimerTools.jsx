@@ -528,12 +528,17 @@ export function useSpeakingTimerTools({
 ${takesText}
 
 Compare how the candidate's German fluency, conciseness, and core message evolved across the takes.
+IMPORTANT LEVEL & STYLE CEILING for "upgraded60sVersion":
+- Keep it strictly at SOLID B1 to MID-B2 spoken German (~85-105 words, realistic for 60 seconds of spontaneous speaking), preserving the candidate's own ideas and wording wherever natural.
+- Use everyday spoken verbs, conversational Perfekt, and simple B1/B2 connectors (weil, dass, deshalb, außerdem, aber, wenn, obwohl) with at most 1 subordinate clause per sentence.
+- DO NOT write C1 / formal HR / written-style German: avoid polished cover-letter or C1 phrases like "besonders angesprochen", "Anforderungsprofil", "deckt sich mit", "vollkommen bestätigt", "sich fachlich und persönlich einbringen", "darüber hinaus", "maßgeblich", heavy nominalizations, or complex Genitiv chains. Write something a B1/B2 developer would actually say out loud in a real chat.
+
 Return ONLY valid JSON:
 {
   "messageRetention": "<Did they keep the core message and details when compressing to 60s?>",
   "fluencyProgress": "<How pace, pauses, or automatic phrasing improved across takes>",
   "remainingBottlenecks": ["<1-2 specific German phrasing bottlenecks that still slowed them down>"],
-  "upgraded60sVersion": "<A crisp, natural B1/B2-sounding 60-second German version (~110-130 words) preserving the key details>"
+  "upgraded60sVersion": "<A crisp, natural solid-B1 to mid-B2 spoken 60-second German version (~85-105 words) preserving the key details>"
 }`;
 
     try {
@@ -542,7 +547,7 @@ Return ONLY valid JSON:
         preferredModel: selectedModel,
         availableModels,
         prompt: promptText,
-        systemInstruction: 'You are a German speaking & interview coach evaluating a 120s->90s->60s fluency compression drill. Return ONLY valid JSON.',
+        systemInstruction: 'You are a German speaking & interview coach evaluating a 120s->90s->60s fluency compression drill. Any upgraded German version you write MUST stay strictly at solid B1 to mid-B2 spoken level (simple everyday verbs, conversational Perfekt, no C1/HR/written prose). Return ONLY valid JSON.',
         jsonMode: true,
         onFallback: ({ failedModel, nextModel }) => {
           if (setFallbackNotice) setFallbackNotice(`Model ${failedModel} overloaded. Trying ${nextModel}...`);

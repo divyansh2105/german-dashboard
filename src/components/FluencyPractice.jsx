@@ -672,7 +672,7 @@ Return a raw JSON object matching this schema exactly:
     { "english": "to catch up", "germanHint": "sich austauschen / nachholen" }
   ],
   "referenceGermanTranslation": "Accurate, clean B1 standard German translation using conversational Perfekt",
-  "nativeColloquialGerman": "A clear, natural B1/B2-sounding spoken German version of how to say this smoothly in everyday conversation (favoring Perfekt for past actions, avoiding obscure slang or C2-only idioms)"
+  "nativeColloquialGerman": "A clear, natural solid-B1 to mid-B2 spoken German version of how to say this smoothly in everyday conversation (everyday verbs, conversational Perfekt, max 1 subordinate clause per sentence, avoiding C1 formal prose, heavy nominalizations, or C2-only idioms)"
 }
 Output raw JSON only. Do not wrap in markdown code fences.`;
 
@@ -821,8 +821,8 @@ CRITICAL EVALUATION TASKS:
 4. ERROR CORRECTION:
    - Check case inflections (Akkusativ, Dativ, Genitiv), prepositions, adjective endings, noun gender, and tense formation.
    - Only flag genuine linguistic errors in German grammar and vocabulary. Do NOT flag differences in content or added information as errors!
-5. 100% NATURAL, COLLOQUIAL GERMAN:
-   - Provide a natural, achievable B1/B2-sounding spoken German version of what the student said (incorporating their added details and personal phrasing) using clear B1/B2 connectors, natural particles like 'halt' or 'mal' where helpful, smooth spoken rhythm, and conversational Perfekt—without obscure slang or C2-only idioms.
+5. 100% NATURAL, SOLID B1 TO MID-B2 SPOKEN GERMAN:
+   - Provide a natural, achievable solid-B1 to mid-B2 spoken German version of what the student said (incorporating their added details and personal phrasing) using clear everyday verbs, common B1/B2 connectors (weil, dass, deshalb, obwohl, außerdem), natural particles like 'halt' or 'mal' where helpful, concise sentences (max 1 subordinate clause per sentence), and conversational Perfekt—strictly avoiding C1 formal/written phrasing, heavy nominalizations, obscure slang, or C2-only idioms.
 6. CRITICAL LANGUAGE REQUIREMENT:
    - All critique remarks, explanations, rules, and notes MUST BE WRITTEN IN ENGLISH so the student clearly grasps why their word order or grammar was incorrect.
 
@@ -843,7 +843,7 @@ Output ONLY a JSON object matching this schema:
       "explanation": "Explanation in English of the rule and why it was corrected"
     }
   ],
-  "nativeColloquialGerman": "Natural B1/B2-sounding spoken German paragraph for everyday conversation",
+  "nativeColloquialGerman": "Natural solid-B1 to mid-B2 spoken German paragraph for everyday conversation (no C1 formal prose or heavy nominalizations)",
   "colloquialNuances": [
     {
       "phrase": "colloquial phrase or particle in German",

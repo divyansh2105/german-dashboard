@@ -482,8 +482,9 @@ Evaluate the candidate's spoken German answer to the active interview question.
 IMPORTANT STT CONTEXT: The candidate's answer was captured via Speech-to-Text (STT) and may contain minor transcription errors (such as missing/wrong punctuation, capitalization glitches, phonetic homophones, or English tech terms misheard as German words). Keep this in mind: do NOT penalize obvious STT/punctuation artifacts, infer intended technical terms from context, and focus your feedback on genuine spoken grammar, word order, register, and clarity.
 Focus on:
 1. Naturalness, conversational tone, and appropriate register (polite "Sie" or relaxed professional tone matching the prompt).
-2. Grammar accuracy at B1/B2 level (especially Konjunktiv II like würde/wäre/hätte/könnte, B2 connectors like einerseits...andererseits, obwohl, während, and subordinate verb-final word order).
+2. Grammar accuracy at solid B1 to mid-B2 level (especially Konjunktiv II like würde/wäre/hätte/könnte, common connectors like weil, dass, deshalb, obwohl, während, and subordinate verb-final word order).
 3. Clarity and conciseness when explaining tech or answering situational questions.
+4. LEVEL CEILING for "upgradedNativeAnswer": Keep it strictly at SOLID B1 to MID-B2 spoken German—something a B1/B2 candidate can genuinely say out loud. Use everyday verbs, conversational Perfekt, and max 1 subordinate clause per sentence. Do NOT use C1 / formal HR / cover-letter phrasing (e.g., avoid "besonders angesprochen", "Anforderungsprofil", "deckt sich mit", "vollkommen bestätigt", "fachlich und persönlich einbringen", heavy nominalizations, or complex Genitiv chains).
 Return ONLY valid JSON matching the requested schema.`;
 
     const promptText = `Interview Category: ${currentCategoryMeta?.label || currentQuestion.categoryId}
@@ -508,7 +509,7 @@ Return JSON with this exact structure:
       "why": "<brief 1-line explanation>"
     }
   ],
-  "upgradedNativeAnswer": "<A clear, natural, achievable B1/B2-sounding 3-5 sentence German answer the candidate could actually say in a real interview (natural connectors and conversational Perfekt, avoiding rare C2 idioms or overly stiff phrasing)>"
+  "upgradedNativeAnswer": "<A clear, natural, achievable solid-B1 to mid-B2 3-5 sentence spoken German answer building on the candidate's own words (everyday verbs, common connectors, conversational Perfekt—strictly NO C1/formal HR prose or heavy nominalizations)>"
 }`;
 
     try {
