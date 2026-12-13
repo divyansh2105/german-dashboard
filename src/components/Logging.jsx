@@ -75,10 +75,12 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
         byMetric[m.key] += entry[m.key] || 0;
       });
     });
-    const totalTargetMin = LOG_METRICS.reduce((s, m) => s + (m.weeklyTargetMin || 0), 0);
+    const targetedMetrics = LOG_METRICS.filter(m => typeof m.weeklyTargetMin === 'number' && m.weeklyTargetMin > 0);
+    const totalTargetMin = targetedMetrics.reduce((s, m) => s + m.weeklyTargetMin, 0);
+    const targetedDoneMin = targetedMetrics.reduce((s, m) => s + (byMetric[m.key] || 0), 0);
     const totalDoneMin = LOG_METRICS.reduce((s, m) => s + (byMetric[m.key] || 0), 0);
-    const pct = totalTargetMin > 0 ? Math.min(100, Math.round((totalDoneMin / totalTargetMin) * 100)) : 0;
-    return { byMetric, totalTargetMin, totalDoneMin, pct };
+    const pct = totalTargetMin > 0 ? Math.min(100, Math.round((targetedDoneMin / totalTargetMin) * 100)) : 0;
+    return { byMetric, totalTargetMin, targetedDoneMin, totalDoneMin, pct };
   }, [practiceLogs, weekInfo]);
 
   // Overall logging stats (streak, all-time hours, daily avg, recent logged days)
@@ -223,7 +225,9 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
                       color: m.color
                     }}>
                       {formatMinutesAsHours(mins)}
-                      {targetMin ? ` / ${formatMinutesAsHours(targetMin)} daily` : ` (Weekly: ${formatMinutesAsHours(m.weeklyTargetMin)})`}
+                      {targetMin
+                        ? ` / ${formatMinutesAsHours(targetMin)} daily`
+                        : (m.weeklyTargetMin ? ` (Weekly: ${formatMinutesAsHours(m.weeklyTargetMin)})` : ' (Optional · no target)')}
                     </span>
                     {met && <span title="Daily target reached">✅</span>}
                   </div>
@@ -378,7 +382,7 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
               📅 Weekly Target ({weekInfo.start} → {weekInfo.end})
             </h3>
             <span style={{ fontSize: '13px', fontWeight: '800', color: weeklyTotals.pct >= 100 ? '#6ee7b7' : '#e9d5ff' }}>
-              {formatMinutesAsHours(weeklyTotals.totalDoneMin)} / {formatMinutesAsHours(weeklyTotals.totalTargetMin)} ({weeklyTotals.pct}%)
+              {formatMinutesAsHours(weeklyTotals.targetedDoneMin)} / {formatMinutesAsHours(weeklyTotals.totalTargetMin)} ({weeklyTotals.pct}%)
             </span>
           </div>
           <div style={{ height: '8px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
@@ -394,6 +398,16 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
           <div style={{ display: 'flex', flexDirection: 'column', gap: '9px', marginTop: '4px' }}>
             {LOG_METRICS.map(m => {
               const val = weeklyTotals.byMetric[m.key] || 0;
+              if (!m.weeklyTargetMin) {
+                return (
+                  <div key={m.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12.5px', paddingTop: '2px' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>{m.icon} {m.label}</span>
+                    <span style={{ fontWeight: '700', color: 'var(--text-secondary)' }}>
+                      {formatMinutesAsHours(val)} logged · optional
+                    </span>
+                  </div>
+                );
+              }
               const pct = Math.min(100, Math.round((val / m.weeklyTargetMin) * 100));
               return (
                 <div key={m.key} style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
@@ -466,6 +480,7 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
                   <th>🗣️ Speaking</th>
                   <th>⭐ STAR</th>
                   <th>👥 Friends</th>
+                  <th>📚 Other</th>
                   <th>Total</th>
                   <th>Note</th>
                   <th></th>
@@ -484,6 +499,7 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
                       <td>{formatMinutesAsHours(row.speaking)}</td>
                       <td>{formatMinutesAsHours(row.starQues)}</td>
                       <td>{formatMinutesAsHours(row.speakingFriends)}</td>
+                      <td>{formatMinutesAsHours(row.other)}</td>
                       <td style={{ fontWeight: '800', color: '#6ee7b7' }}>{formatMinutesAsHours(tot)}</td>
                       <td style={{ maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '12px', color: 'var(--text-secondary)' }} title={row.note || ''}>
                         {row.note || '—'}

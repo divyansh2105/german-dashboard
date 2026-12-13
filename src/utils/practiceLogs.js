@@ -40,6 +40,14 @@ export const LOG_METRICS = [
     color: '#ec4899',
     dailyTargetMin: null,
     weeklyTargetMin: 120
+  },
+  {
+    key: 'other',
+    label: 'Other (Vocabulary, Grammar)',
+    icon: '📚',
+    color: '#94a3b8',
+    dailyTargetMin: null,
+    weeklyTargetMin: null
   }
 ];
 
@@ -109,6 +117,7 @@ export function normalizeDayLog(dateKey, raw) {
     speaking: clampMin(obj.speaking),
     starQues: clampMin(obj.starQues),
     speakingFriends: clampMin(obj.speakingFriends),
+    other: clampMin(obj.other),
     note: typeof obj.note === 'string' ? obj.note : '',
     updatedAt: typeof obj.updatedAt === 'number' && obj.updatedAt > 0 ? obj.updatedAt : 0
   };
