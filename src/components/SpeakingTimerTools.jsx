@@ -530,8 +530,9 @@ ${takesText}
 Compare how the candidate's German fluency, conciseness, and core message evolved across the takes.
 IMPORTANT LEVEL & STYLE CEILING for "upgraded60sVersion":
 - Keep it strictly at SOLID B1 to MID-B2 spoken German (~85-105 words, realistic for 60 seconds of spontaneous speaking), preserving the candidate's own ideas and wording wherever natural.
-- Use everyday spoken verbs, conversational Perfekt, and simple B1/B2 connectors (weil, dass, deshalb, außerdem, aber, wenn, obwohl) with at most 1 subordinate clause per sentence.
-- DO NOT write C1 / formal HR / written-style German: avoid polished cover-letter or C1 phrases like "besonders angesprochen", "Anforderungsprofil", "deckt sich mit", "vollkommen bestätigt", "sich fachlich und persönlich einbringen", "darüber hinaus", "maßgeblich", heavy nominalizations, or complex Genitiv chains. Write something a B1/B2 developer would actually say out loud in a real chat.
+- CONVERSATIONAL SPOKEN STYLE (NOT WRITTEN PROSE): Write it like someone actually talking out loud in a relaxed chat/interview over Zoom or coffee—never like a written essay, email, or cover letter. Use natural spoken rhythm, short direct sentences, spoken transitions ("Also", "Ehrlich gesagt", "Und dann", "Deshalb", "Kurz gesagt"), light everyday particles ("einfach", "eigentlich", "schon", "mal", "halt"), and direct spoken verbs ("gesprochen" instead of "ausgetauscht", "gefallen" instead of "angesprochen", "passt gut" instead of "deckt sich").
+- Use conversational Perfekt and simple B1/B2 connectors (weil, dass, deshalb, außerdem, aber, wenn, obwohl) with at most 1 subordinate clause per sentence.
+- DO NOT write C1 / formal HR / written-style German: avoid polished cover-letter or C1 phrases like "besonders angesprochen", "Anforderungsprofil", "deckt sich mit", "vollkommen bestätigt", "sich fachlich und persönlich einbringen", "darüber hinaus", "maßgeblich", heavy nominalizations, or complex Genitiv chains.
 
 Return ONLY valid JSON:
 {

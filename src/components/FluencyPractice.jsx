@@ -821,8 +821,8 @@ CRITICAL EVALUATION TASKS:
 4. ERROR CORRECTION:
    - Check case inflections (Akkusativ, Dativ, Genitiv), prepositions, adjective endings, noun gender, and tense formation.
    - Only flag genuine linguistic errors in German grammar and vocabulary. Do NOT flag differences in content or added information as errors!
-5. 100% NATURAL, SOLID B1 TO MID-B2 SPOKEN GERMAN:
-   - Provide a natural, achievable solid-B1 to mid-B2 spoken German version of what the student said (incorporating their added details and personal phrasing) using clear everyday verbs, common B1/B2 connectors (weil, dass, deshalb, obwohl, außerdem), natural particles like 'halt' or 'mal' where helpful, concise sentences (max 1 subordinate clause per sentence), and conversational Perfekt—strictly avoiding C1 formal/written phrasing, heavy nominalizations, obscure slang, or C2-only idioms.
+5. 100% NATURAL, CONVERSATIONAL SOLID B1 TO MID-B2 SPOKEN GERMAN:
+   - Provide a natural, achievable solid-B1 to mid-B2 spoken German version of what the student said (incorporating their added details and personal phrasing). It must sound like someone talking out loud in a real conversation—NEVER like written prose, an email, or an essay. Use short direct sentences, spoken transitions ("Also", "Ehrlich gesagt", "Und dann", "Deshalb"), light everyday particles ("halt", "mal", "einfach", "eigentlich", "schon"), direct spoken verbs ("gesprochen" instead of "ausgetauscht", "gefallen" instead of "angesprochen"), common B1/B2 connectors (weil, dass, deshalb, obwohl, außerdem), max 1 subordinate clause per sentence, and conversational Perfekt—strictly avoiding C1 formal/written phrasing, heavy nominalizations, obscure slang, or C2-only idioms.
 6. CRITICAL LANGUAGE REQUIREMENT:
    - All critique remarks, explanations, rules, and notes MUST BE WRITTEN IN ENGLISH so the student clearly grasps why their word order or grammar was incorrect.
 
