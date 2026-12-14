@@ -56,8 +56,11 @@ export default function AnkiiSpeaking({
   myList = [],
   onToggleMyList,
   deletedWords: propDeletedWords,
+  archivedDeletedWords: propArchivedDeletedWords,
   onDeleteWord,
   onRestoreWord,
+  onArchiveDeletedWord,
+  onRestoreArchivedWord,
   onRestoreAllDeleted,
   onImportDeletedWords,
   syncCode,
@@ -181,16 +184,31 @@ export default function AnkiiSpeaking({
 
   const deletedWords = propDeletedWords !== undefined ? propDeletedWords : localDeletedWords;
 
+  const [localArchivedDeletedWords, setLocalArchivedDeletedWords] = useState(() => {
+    try {
+      const saved = localStorage.getItem('b1_anki_speaking_archived_deleted_words');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const archivedDeletedWords = propArchivedDeletedWords !== undefined ? propArchivedDeletedWords : localArchivedDeletedWords;
+
   const deletedWordsSet = useMemo(() => {
-    return new Set(deletedWords.map(w => {
+    const toLower = (w) => {
       if (typeof w === 'string') return w.toLowerCase();
       if (w && typeof w.word === 'string') return w.word.toLowerCase();
       return '';
-    }));
-  }, [deletedWords]);
+    };
+    return new Set([
+      ...deletedWords.map(toLower),
+      ...archivedDeletedWords.map(toLower)
+    ].filter(Boolean));
+  }, [deletedWords, archivedDeletedWords]);
 
   // Modal state for viewing/restoring deleted words
   const [showDeletedModal, setShowDeletedModal] = useState(false);
+  const [deletedModalTab, setDeletedModalTab] = useState('review'); // 'review' | 'archived'
   const [showDeletedStatsModal, setShowDeletedStatsModal] = useState(false);
 
   // Review List (Deleted Words in Order) state & refs
@@ -627,7 +645,8 @@ export default function AnkiiSpeaking({
       });
     }
 
-    deletedWords.forEach(entry => {
+    const combinedDeleted = [...deletedWords, ...archivedDeletedWords];
+    combinedDeleted.forEach(entry => {
       const card = getCardForWord(entry);
       if (!card) return;
       const rawCat = card.category;
@@ -643,7 +662,7 @@ export default function AnkiiSpeaking({
     });
 
     return {
-      totalDeleted: deletedWords.length,
+      totalDeleted: combinedDeleted.length,
       totalVocab,
       byCategory,
       byPriority,
@@ -651,7 +670,7 @@ export default function AnkiiSpeaking({
       vocabTotalsByPriority,
       matrix
     };
-  }, [deletedWords, vocabData, getCardForWord, editedChunksData, editedTechTermsData]);
+  }, [deletedWords, archivedDeletedWords, vocabData, getCardForWord, editedChunksData, editedTechTermsData]);
 
   // Toggle priority filter
   const togglePriority = (priorityNumber) => {
@@ -1516,6 +1535,69 @@ export default function AnkiiSpeaking({
     }, 600);
   }, [handleRestoreWord, clearReviewTimers, playReviewCard]);
 
+  // Move current word in Review List to the 2nd Deleted List (excluded from deck & not reviewed)
+  const handleReviewArchiveCurrent = useCallback(() => {
+    const currentList = reviewListRef.current;
+    const idx = reviewIndexRef.current;
+    if (!currentList || idx >= currentList.length) return;
+
+    const card = currentList[idx];
+    const wordStr = card.word;
+
+    if (onArchiveDeletedWord) {
+      onArchiveDeletedWord(wordStr);
+    } else {
+      setLocalArchivedDeletedWords(prev => {
+        if (prev.some(w => w.toLowerCase() === wordStr.toLowerCase())) return prev;
+        const next = [...prev, wordStr];
+        try { localStorage.setItem('b1_anki_speaking_archived_deleted_words', JSON.stringify(next)); } catch {}
+        return next;
+      });
+      setLocalDeletedWords(prev => {
+        const next = prev.filter(w => {
+          const s = typeof w === 'string' ? w : (w?.word || '');
+          return s.toLowerCase() !== wordStr.toLowerCase();
+        });
+        try { localStorage.setItem('b1_anki_speaking_deleted_words', JSON.stringify(next)); } catch {}
+        return next;
+      });
+    }
+
+    clearReviewTimers();
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+    setReviewToast(`📦 Moved "${wordStr}" to 2nd Deleted List`);
+    setTimeout(() => setReviewToast(null), 3000);
+
+    const nextList = currentList.filter((_, i) => i !== idx);
+    setReviewList(nextList);
+    reviewListRef.current = nextList;
+
+    if (nextList.length === 0) {
+      setReviewPhase('finished');
+      return;
+    }
+
+    const nextIdx = Math.min(idx, nextList.length - 1);
+    setReviewIndex(nextIdx);
+    reviewIndexRef.current = nextIdx;
+    setSavedReviewIndex(nextIdx);
+    try {
+      localStorage.setItem('b1_anki_review_last_index', String(nextIdx));
+      localStorage.setItem('b1_anki_review_last_updated', String(Date.now()));
+      if (nextList[nextIdx] && nextList[nextIdx].word) {
+        localStorage.setItem('b1_anki_review_last_word', nextList[nextIdx].word);
+      }
+    } catch (e) {}
+    if (onUpdateReviewPosition) {
+      onUpdateReviewPosition(nextIdx, nextList[nextIdx]?.word);
+    }
+
+    reviewTimerRef.current = setTimeout(() => {
+      playReviewCard(nextIdx, nextList);
+    }, 600);
+  }, [onArchiveDeletedWord, clearReviewTimers, playReviewCard, onUpdateReviewPosition]);
+
   // Start Review List session (resumes from last reviewed position unless override provided)
   const handleStartReviewList = useCallback((startIndexOverride) => {
     if (!deletedWords || deletedWords.length === 0) return;
@@ -1730,6 +1812,13 @@ export default function AnkiiSpeaking({
         handleReviewRestoreCurrent();
         return true;
       }
+      if (/\b(delete|löschen|archive)\b/i.test(text)) {
+        if (timeSinceLastCommand < 800) return false;
+        lastExecutedCommandTimeRef.current = Date.now();
+        triggerVoiceFeedback('Delete → 2nd List [🗑️]');
+        handleReviewArchiveCurrent();
+        return true;
+      }
       if (timeSinceLastCommand < 300) return false;
       if (/\b(next|skip|weiter)\b/i.test(text)) {
         lastExecutedCommandTimeRef.current = Date.now();
@@ -1827,7 +1916,7 @@ export default function AnkiiSpeaking({
     }
 
     return false;
-  }, [revealedState, handleMastered, handleAdvanceNext, handleForgotEnglish, handleMoreContext, handleDeleteWord, replayGerman, handleSpellWord, handleToggleStar, isStarred, triggerVoiceFeedback, handleReviewRestoreCurrent, handleReviewNext, handleReviewRepeat, handleToggleReviewPause]);
+  }, [revealedState, handleMastered, handleAdvanceNext, handleForgotEnglish, handleMoreContext, handleDeleteWord, replayGerman, handleSpellWord, handleToggleStar, isStarred, triggerVoiceFeedback, handleReviewRestoreCurrent, handleReviewArchiveCurrent, handleReviewNext, handleReviewRepeat, handleToggleReviewPause]);
 
   // Keep a stable ref to handleVoiceCommand to avoid re-initializing recognition on state updates
   const handleVoiceCommandRef = useRef(handleVoiceCommand);
@@ -2047,7 +2136,10 @@ export default function AnkiiSpeaking({
         } else if (e.code === 'KeyR' || e.key === 'r' || e.key === 'R') {
           e.preventDefault();
           handleReviewRepeat();
-        } else if (e.code === 'KeyD' || e.key === 'd' || e.key === 'D' || e.code === 'KeyZ' || e.code === 'Enter') {
+        } else if (e.code === 'KeyD' || e.key === 'd' || e.key === 'D' || e.code === 'Delete' || e.code === 'Backspace') {
+          e.preventDefault();
+          handleReviewArchiveCurrent();
+        } else if (e.code === 'KeyZ' || e.code === 'Enter') {
           e.preventDefault();
           handleReviewRestoreCurrent();
         } else if (e.code === 'Escape') {
@@ -2109,7 +2201,7 @@ export default function AnkiiSpeaking({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [sessionActive, sessionFinished, showDeletedModal, showDeletedStatsModal, revealedState, handleMastered, handleForgotEnglish, handleMoreContext, handleAdvanceNext, replayGerman, handleSpellWord, handleToggleStar, handleDeleteWord, handleUndoDelete, undoToast, isReviewActive, handleToggleReviewPause, handleReviewNext, handleReviewPrev, handleReviewRepeat, handleReviewRestoreCurrent, handleExitReview]);
+  }, [sessionActive, sessionFinished, showDeletedModal, showDeletedStatsModal, revealedState, handleMastered, handleForgotEnglish, handleMoreContext, handleAdvanceNext, replayGerman, handleSpellWord, handleToggleStar, handleDeleteWord, handleUndoDelete, undoToast, isReviewActive, handleToggleReviewPause, handleReviewNext, handleReviewPrev, handleReviewRepeat, handleReviewRestoreCurrent, handleReviewArchiveCurrent, handleExitReview]);
 
   // ----------------------------------------------------
   // Full-Screen Mobile Touch Gestures & Swipe Physics
@@ -2909,9 +3001,31 @@ export default function AnkiiSpeaking({
                   alignItems: 'center',
                   gap: '3px'
                 }}
-                title="Restore this word back to deck immediately"
+                title="Restore this word back to deck immediately (Enter)"
               >
                 ↩️ Restore
+              </button>
+
+              <button
+                type="button"
+                onClick={handleReviewArchiveCurrent}
+                style={{
+                  padding: '10px 4px',
+                  fontSize: '12px',
+                  fontWeight: '800',
+                  justifyContent: 'center',
+                  borderRadius: '10px',
+                  background: 'rgba(239, 68, 68, 0.18)',
+                  border: '1px solid rgba(239, 68, 68, 0.5)',
+                  color: '#fca5a5',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '3px'
+                }}
+                title="Move to 2nd Deleted List (excluded from deck & not reviewed) [D]"
+              >
+                🗑️ Delete
               </button>
 
               <button
@@ -2938,7 +3052,7 @@ export default function AnkiiSpeaking({
 
             {/* Keyboard shortcut cues */}
             <div style={{ textAlign: 'center', fontSize: '11px', color: 'var(--text-muted)' }}>
-              Shortcuts: <kbd style={{ padding: '1px 5px', background: 'rgba(255,255,255,0.1)', borderRadius: '4px' }}>Space</kbd> Pause/Play • <kbd style={{ padding: '1px 5px', background: 'rgba(255,255,255,0.1)', borderRadius: '4px' }}>Enter</kbd> Restore • <kbd style={{ padding: '1px 5px', background: 'rgba(255,255,255,0.1)', borderRadius: '4px' }}>Esc</kbd> Exit
+              Shortcuts: <kbd style={{ padding: '1px 5px', background: 'rgba(255,255,255,0.1)', borderRadius: '4px' }}>Space</kbd> Pause/Play • <kbd style={{ padding: '1px 5px', background: 'rgba(255,255,255,0.1)', borderRadius: '4px' }}>Enter</kbd> Restore • <kbd style={{ padding: '1px 5px', background: 'rgba(255,255,255,0.1)', borderRadius: '4px' }}>D</kbd> Delete (2nd list) • <kbd style={{ padding: '1px 5px', background: 'rgba(255,255,255,0.1)', borderRadius: '4px' }}>Esc</kbd> Exit
             </div>
 
           </div>
@@ -3228,7 +3342,10 @@ export default function AnkiiSpeaking({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#ef4444', fontWeight: '700' }}>
                 <span>🗑️</span>
-                <span>{deletedWords.length} word{deletedWords.length !== 1 ? 's' : ''} deleted from future sessions</span>
+                <span>
+                  {deletedWords.length} word{deletedWords.length !== 1 ? 's' : ''} in review list
+                  {archivedDeletedWords.length > 0 ? ` · ${archivedDeletedWords.length} in 2nd deleted list` : ''}
+                </span>
               </div>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                 <button
@@ -4094,8 +4211,99 @@ export default function AnkiiSpeaking({
                 )}
               </div>
 
+              <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+                <button
+                  type="button"
+                  onClick={() => setDeletedModalTab('review')}
+                  style={{
+                    flex: 1,
+                    padding: '8px 10px',
+                    borderRadius: '9px',
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    background: deletedModalTab === 'review' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(255,255,255,0.04)',
+                    border: deletedModalTab === 'review' ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid var(--border-color)',
+                    color: deletedModalTab === 'review' ? '#fca5a5' : 'var(--text-secondary)'
+                  }}
+                >
+                  🗑️ Review List ({deletedWords.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeletedModalTab('archived')}
+                  style={{
+                    flex: 1,
+                    padding: '8px 10px',
+                    borderRadius: '9px',
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    background: deletedModalTab === 'archived' ? 'rgba(148, 163, 184, 0.2)' : 'rgba(255,255,255,0.04)',
+                    border: deletedModalTab === 'archived' ? '1px solid rgba(148, 163, 184, 0.5)' : '1px solid var(--border-color)',
+                    color: deletedModalTab === 'archived' ? '#fff' : 'var(--text-secondary)'
+                  }}
+                >
+                  📦 2nd Deleted ({archivedDeletedWords.length})
+                </button>
+              </div>
+
               <div style={{ flexGrow: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '20px', paddingRight: '4px' }}>
-                {deletedWords.length === 0 ? (
+                {deletedModalTab === 'archived' ? (
+                  archivedDeletedWords.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)', fontSize: '13px' }}>
+                      No words in 2nd deleted list yet. Say "delete" or click Delete during Review List to move words here.
+                    </div>
+                  ) : (
+                    archivedDeletedWords.map((item, idx) => {
+                      const wordStr = typeof item === 'string' ? item : (item && item.word ? item.word : String(item));
+                      return (
+                        <div
+                          key={idx}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '10px 14px',
+                            borderRadius: '10px',
+                            background: 'rgba(255,255,255,0.03)',
+                            border: '1px solid var(--border-color)'
+                          }}
+                        >
+                          <span style={{ fontSize: '14px', fontWeight: '700', color: '#cbd5e1' }}>
+                            {wordStr}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (onRestoreArchivedWord) {
+                                onRestoreArchivedWord(wordStr);
+                              } else {
+                                setLocalArchivedDeletedWords(prev => {
+                                  const next = prev.filter(w => String(w).toLowerCase() !== wordStr.toLowerCase());
+                                  try { localStorage.setItem('b1_anki_speaking_archived_deleted_words', JSON.stringify(next)); } catch {}
+                                  return next;
+                                });
+                              }
+                            }}
+                            style={{
+                              background: 'rgba(34, 197, 94, 0.15)',
+                              border: '1px solid rgba(34, 197, 94, 0.35)',
+                              color: '#22c55e',
+                              borderRadius: '8px',
+                              padding: '4px 10px',
+                              fontSize: '11px',
+                              fontWeight: '700',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            ↩ Restore
+                          </button>
+                        </div>
+                      );
+                    })
+                  )
+                ) : deletedWords.length === 0 ? (
                   <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)', fontSize: '13px' }}>
                     No deleted words.
                   </div>

@@ -8,7 +8,8 @@ const ALLOWED_TYPES = new Set([
   'custom_words',
   'deleted_tech_terms',
   'speaking_stats',
-  'practice_logs'
+  'practice_logs',
+  'ankii_archived_deleted'
 ]);
 const MAX_LIST_ITEMS = 10000;
 const MAX_BODY_BYTES = 512000;

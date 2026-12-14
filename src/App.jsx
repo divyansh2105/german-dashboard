@@ -344,6 +344,63 @@ function App() {
     deletedWordsRef.current = deletedWords;
   }, [deletedWords]);
 
+  // Second deleted list (words archived from Deleted Word Review — kept excluded, never reviewed)
+  const [archivedDeletedWords, setArchivedDeletedWords] = useState(() => {
+    try {
+      const saved = localStorage.getItem('b1_anki_speaking_archived_deleted_words');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const archivedDeletedWordsRef = useRef(archivedDeletedWords);
+  useEffect(() => {
+    archivedDeletedWordsRef.current = archivedDeletedWords;
+  }, [archivedDeletedWords]);
+
+  const syncArchivedDeletedWithCloud = async (codeVal, forceList) => {
+    const cleanCode = (codeVal || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!cleanCode || cleanCode.length < 3) return;
+    try {
+      if (Array.isArray(forceList)) {
+        localStorage.setItem('b1_anki_speaking_archived_deleted_words', JSON.stringify(forceList));
+        await fetch(`/api/sync?code=${cleanCode}&type=ankii_archived_deleted`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(forceList)
+        });
+        return;
+      }
+
+      const res = await fetch(`/api/sync?code=${cleanCode}&type=ankii_archived_deleted&t=${Date.now()}`, { cache: 'no-store' });
+      const cloudArr = res.ok ? await res.json() : [];
+      const localArr = Array.isArray(archivedDeletedWordsRef.current) ? archivedDeletedWordsRef.current : [];
+      const mergedMap = new Map();
+      if (Array.isArray(cloudArr)) {
+        cloudArr.forEach(w => { if (typeof w === 'string' && w.trim()) mergedMap.set(w.toLowerCase(), w); });
+      }
+      let cloudNeedsUpdate = false;
+      localArr.forEach(w => {
+        if (typeof w === 'string' && w.trim() && !mergedMap.has(w.toLowerCase())) {
+          mergedMap.set(w.toLowerCase(), w);
+          cloudNeedsUpdate = true;
+        }
+      });
+      const merged = Array.from(mergedMap.values());
+      setArchivedDeletedWords(merged);
+      localStorage.setItem('b1_anki_speaking_archived_deleted_words', JSON.stringify(merged));
+      if (cloudNeedsUpdate) {
+        await fetch(`/api/sync?code=${cleanCode}&type=ankii_archived_deleted`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(merged)
+        });
+      }
+    } catch (err) {
+      console.warn('Cloud archived deleted sync error:', err);
+    }
+  };
+
   const skipNextDeletedUploadRef = useRef(false);
   const isDeletedMountedRef = useRef(false);
 
@@ -1041,6 +1098,7 @@ function App() {
     if (syncCode) {
       syncWithCloud(syncCode);
       syncDeletedWithCloud(syncCode);
+      syncArchivedDeletedWithCloud(syncCode);
       syncDeletedVerbsWithCloud(syncCode);
       syncReviewPositionWithCloud(syncCode);
       syncMyListReviewPositionWithCloud(syncCode);
@@ -1134,6 +1192,7 @@ function App() {
   useEffect(() => {
     if (activeTab === 'ankii-speaking' && syncCode && syncCode.trim().length >= 3) {
       syncDeletedWithCloud(syncCode);
+      syncArchivedDeletedWithCloud(syncCode);
       syncReviewPositionWithCloud(syncCode);
     } else if (activeTab === 'verb-tenses' && syncCode && syncCode.trim().length >= 3) {
       syncDeletedVerbsWithCloud(syncCode);
@@ -1190,6 +1249,32 @@ function App() {
   const handleRestoreAnkiiWord = (word) => {
     if (!word) return;
     setDeletedWords(prev => prev.filter(w => w.toLowerCase() !== word.toLowerCase()));
+  };
+
+  const handleArchiveAnkiiDeletedWord = (word) => {
+    if (!word) return;
+    const lower = word.toLowerCase();
+    const currentArchived = archivedDeletedWordsRef.current || [];
+    if (!currentArchived.some(w => w.toLowerCase() === lower)) {
+      const nextArchived = [...currentArchived, word];
+      setArchivedDeletedWords(nextArchived);
+      localStorage.setItem('b1_anki_speaking_archived_deleted_words', JSON.stringify(nextArchived));
+      if (syncCode && syncCode.trim().length >= 3) {
+        syncArchivedDeletedWithCloud(syncCode, nextArchived);
+      }
+    }
+    setDeletedWords(prev => prev.filter(w => w.toLowerCase() !== lower));
+  };
+
+  const handleRestoreArchivedAnkiiWord = (word) => {
+    if (!word) return;
+    const lower = word.toLowerCase();
+    const nextArchived = (archivedDeletedWordsRef.current || []).filter(w => w.toLowerCase() !== lower);
+    setArchivedDeletedWords(nextArchived);
+    localStorage.setItem('b1_anki_speaking_archived_deleted_words', JSON.stringify(nextArchived));
+    if (syncCode && syncCode.trim().length >= 3) {
+      syncArchivedDeletedWithCloud(syncCode, nextArchived);
+    }
   };
 
   const handleImportDeletedWords = (importedList) => {
@@ -2725,8 +2810,11 @@ function App() {
             myList={myList}
             onToggleMyList={handleToggleMyList}
             deletedWords={deletedWords}
+            archivedDeletedWords={archivedDeletedWords}
             onDeleteWord={handleDeleteAnkiiWord}
             onRestoreWord={handleRestoreAnkiiWord}
+            onArchiveDeletedWord={handleArchiveAnkiiDeletedWord}
+            onRestoreArchivedWord={handleRestoreArchivedAnkiiWord}
             onRestoreAllDeleted={handleRestoreAllAnkiiDeleted}
             onImportDeletedWords={handleImportDeletedWords}
             syncCode={syncCode}
@@ -2737,6 +2825,7 @@ function App() {
                 localStorage.setItem('b1_sync_code', clean);
                 syncWithCloud(clean);
                 syncDeletedWithCloud(clean);
+                syncArchivedDeletedWithCloud(clean);
                 syncReviewPositionWithCloud(clean);
                 syncCustomWordsWithCloud(clean);
                 syncDeletedTechTermsWithCloud(clean);
@@ -2751,6 +2840,7 @@ function App() {
               if (!codeToUse || codeToUse.length < 3) return { success: false, error: 'Code too short' };
               const [delRes] = await Promise.all([
                 syncDeletedWithCloud(codeToUse),
+                syncArchivedDeletedWithCloud(codeToUse),
                 syncWithCloud(codeToUse),
                 syncReviewPositionWithCloud(codeToUse),
                 syncCustomWordsWithCloud(codeToUse),
