@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   LOG_METRICS,
   getTodayDateKey,
@@ -7,7 +7,23 @@ import {
   formatMinutesAsHours,
   normalizeDayLog
 } from '../utils/practiceLogs';
-import SpeakingStatsSection from './SpeakingStatsSection';
+import SpeakingStatsSection, { EXERCISE_TYPE_META } from './SpeakingStatsSection';
+import {
+  SAVED_RECORDINGS_UPDATED_EVENT,
+  listSavedRecordingMeta,
+  getRecordingBlob,
+  deleteSavedRecording,
+  deleteSavedDrillGroup,
+  clearAllSavedRecordings,
+  formatBytes
+} from '../utils/audioRecordingStore';
+import { formatRecordingDuration } from '../utils/groqWhisper';
+
+const REASON_BADGES = {
+  milestone: { label: '🏅 Every 10th', bg: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.4)', color: '#7dd3fc' },
+  fast: { label: '🚀 Much Faster', bg: 'rgba(34, 197, 94, 0.16)', border: 'rgba(34, 197, 94, 0.4)', color: '#86efac' },
+  slow: { label: '🐢 Much Slower', bg: 'rgba(245, 158, 11, 0.16)', border: 'rgba(245, 158, 11, 0.4)', color: '#fcd34d' }
+};
 
 function getDayTotalMinutes(dayLog) {
   if (!dayLog) return 0;
@@ -18,6 +34,107 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
   const todayKey = getTodayDateKey();
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [hoursDraft, setHoursDraft] = useState({});
+  const [savedRecordings, setSavedRecordings] = useState([]);
+  const [audioUrlsById, setAudioUrlsById] = useState({});
+  const [loadingAudioId, setLoadingAudioId] = useState(null);
+  const [highlightedSessionId, setHighlightedSessionId] = useState(null);
+  const audioUrlsRef = useRef({});
+  const savedCardRef = useRef(null);
+  const itemRefs = useRef({});
+
+  useEffect(() => {
+    audioUrlsRef.current = audioUrlsById;
+  }, [audioUrlsById]);
+
+  useEffect(() => {
+    let mounted = true;
+    const refreshSaved = async () => {
+      const list = await listSavedRecordingMeta();
+      if (mounted) setSavedRecordings(list);
+    };
+    refreshSaved();
+    window.addEventListener(SAVED_RECORDINGS_UPDATED_EVENT, refreshSaved);
+    return () => {
+      mounted = false;
+      window.removeEventListener(SAVED_RECORDINGS_UPDATED_EVENT, refreshSaved);
+      Object.values(audioUrlsRef.current).forEach(url => {
+        try { URL.revokeObjectURL(url); } catch {}
+      });
+    };
+  }, []);
+
+  const savedRecordingIds = useMemo(
+    () => new Set(savedRecordings.map(r => r.sessionId)),
+    [savedRecordings]
+  );
+
+  const groupedSavedEntries = useMemo(() => {
+    const drillMap = new Map();
+    const entries = [];
+    savedRecordings.forEach(rec => {
+      if (rec.drillGroupId) {
+        let grp = drillMap.get(rec.drillGroupId);
+        if (!grp) {
+          grp = {
+            kind: 'drill',
+            id: rec.drillGroupId,
+            timestamp: rec.timestamp,
+            date: rec.date,
+            reason: rec.reason,
+            reasonDetail: rec.reasonDetail,
+            takes: []
+          };
+          drillMap.set(rec.drillGroupId, grp);
+          entries.push(grp);
+        }
+        grp.takes.push(rec);
+        if ((rec.timestamp || 0) > (grp.timestamp || 0)) grp.timestamp = rec.timestamp;
+      } else {
+        entries.push({ kind: 'single', id: rec.sessionId, rec });
+      }
+    });
+    entries.forEach(e => {
+      if (e.kind === 'drill') {
+        e.takes.sort((a, b) => (a.takeNumber || 0) - (b.takeNumber || 0));
+      }
+    });
+    return entries;
+  }, [savedRecordings]);
+
+  const totalSavedBytes = useMemo(
+    () => savedRecordings.reduce((sum, r) => sum + (r.sizeBytes || 0), 0),
+    [savedRecordings]
+  );
+
+  const loadAudioForSession = async (sessionId) => {
+    if (!sessionId || audioUrlsRef.current[sessionId]) return;
+    setLoadingAudioId(sessionId);
+    try {
+      const blob = await getRecordingBlob(sessionId);
+      if (blob) {
+        const url = URL.createObjectURL(blob);
+        setAudioUrlsById(prev => ({ ...prev, [sessionId]: url }));
+      }
+    } finally {
+      setLoadingAudioId(null);
+    }
+  };
+
+  const handleSelectSavedRecording = async (sessionId) => {
+    if (!sessionId) return;
+    setHighlightedSessionId(sessionId);
+    const targetRec = savedRecordings.find(r => r.sessionId === sessionId);
+    if (targetRec?.drillGroupId) {
+      const groupTakes = savedRecordings.filter(r => r.drillGroupId === targetRec.drillGroupId);
+      await Promise.all(groupTakes.map(t => loadAudioForSession(t.sessionId)));
+    } else {
+      await loadAudioForSession(sessionId);
+    }
+    const el = itemRefs.current[sessionId] || savedCardRef.current;
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
 
   const dayLog = useMemo(
     () => normalizeDayLog(selectedDate, practiceLogs[selectedDate]),
@@ -537,7 +654,247 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
         title="🎙️ WPM & Speaking Speed Stats"
         subtitle="4/3/2 drills are grouped separately with 3 iteration lines (4 / 3 / 2); All Modes & other tabs show non-4/3/2 stats."
         onRefreshSpeakingStats={onRefreshSpeakingStats}
+        savedRecordingIds={savedRecordingIds}
+        onSelectSavedRecording={handleSelectSavedRecording}
       />
+
+      {/* Saved Voice Recordings */}
+      <div ref={savedCardRef} className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#fff' }}>
+              🎧 Saved Voice Recordings ({savedRecordings.length} takes · {formatBytes(totalSavedBytes)})
+            </h3>
+            <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
+              Auto-saves locally: every 10th 4/3/2 drill (all 3 takes together), every 10th other recording, and ±25% speed outliers.
+            </p>
+          </div>
+          {savedRecordings.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm('Delete all locally saved voice recordings?')) {
+                  Object.values(audioUrlsRef.current).forEach(u => { try { URL.revokeObjectURL(u); } catch {} });
+                  setAudioUrlsById({});
+                  clearAllSavedRecordings();
+                }
+              }}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '8px',
+                background: 'rgba(239, 68, 68, 0.14)',
+                border: '1px solid rgba(239, 68, 68, 0.35)',
+                color: '#fca5a5',
+                fontSize: '12px',
+                fontWeight: '700',
+                cursor: 'pointer'
+              }}
+            >
+              🗑️ Clear Recordings
+            </button>
+          )}
+        </div>
+
+        {groupedSavedEntries.length === 0 ? (
+          <div className="empty-state">
+            <p>
+              No voice recordings saved yet. Record with Whisper—every 10th 4/3/2 drill (all 3 takes), every 10th other recording, and ±25% speed outliers will appear here automatically.
+            </p>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {groupedSavedEntries.map(entry => {
+              const badge = REASON_BADGES[entry.kind === 'drill' ? entry.reason : entry.rec.reason] || REASON_BADGES.milestone;
+              const detail = entry.kind === 'drill' ? entry.reasonDetail : entry.rec.reasonDetail;
+
+              if (entry.kind === 'drill') {
+                const isHighlighted = entry.takes.some(t => t.sessionId === highlightedSessionId);
+                return (
+                  <div
+                    key={entry.id}
+                    ref={el => {
+                      entry.takes.forEach(t => { itemRefs.current[t.sessionId] = el; });
+                    }}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: '12px',
+                      background: isHighlighted ? 'rgba(56, 189, 248, 0.12)' : 'rgba(255,255,255,0.03)',
+                      border: isHighlighted ? '1px solid rgba(56, 189, 248, 0.65)' : '1px solid rgba(255,255,255,0.09)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '13px', fontWeight: '800', color: '#f472b6' }}>⏱️ 4/3/2 Drill Set</span>
+                        <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                          {entry.date} {entry.timestamp ? new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                        </span>
+                        <span style={{ fontSize: '11px', fontWeight: '700', padding: '2px 8px', borderRadius: '999px', background: badge.bg, border: `1px solid ${badge.border}`, color: badge.color }}>
+                          {badge.label}{detail ? ` · ${detail}` : ''}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          entry.takes.forEach(t => {
+                            if (audioUrlsRef.current[t.sessionId]) {
+                              try { URL.revokeObjectURL(audioUrlsRef.current[t.sessionId]); } catch {}
+                            }
+                          });
+                          deleteSavedDrillGroup(entry.id);
+                        }}
+                        title="Delete 4/3/2 drill recordings"
+                        style={{ background: 'none', border: 'none', color: '#fca5a5', cursor: 'pointer', fontSize: '14px' }}
+                      >
+                        🗑️
+                      </button>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' }}>
+                      {entry.takes.map(t => {
+                        const url = audioUrlsById[t.sessionId];
+                        const isLoading = loadingAudioId === t.sessionId;
+                        const iterLabel = t.takeNumber === 1 ? '4 (120s)' : (t.takeNumber === 2 ? '3 (90s)' : '2 (60s)');
+                        const iterColor = t.takeNumber === 1 ? '#38bdf8' : (t.takeNumber === 2 ? '#f59e0b' : '#22c55e');
+                        return (
+                          <div
+                            key={t.sessionId}
+                            style={{
+                              padding: '9px 10px',
+                              borderRadius: '10px',
+                              background: 'rgba(15, 23, 42, 0.55)',
+                              border: `1px solid ${iterColor}44`,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '6px'
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
+                              <strong style={{ color: iterColor }}>● {iterLabel}</strong>
+                              <span style={{ color: '#e2e8f0', fontWeight: '700' }}>
+                                {t.wpm ?? '—'} WPM · {t.pauseRatePct !== null ? `${t.pauseRatePct}% pause` : '—'}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                              {formatRecordingDuration(t.totalDurationSec || 0)} · {formatBytes(t.sizeBytes)}
+                              {t.clarityPct !== null ? ` · ${t.clarityPct}% clarity` : ''}
+                            </div>
+                            {url ? (
+                              <audio controls src={url} style={{ width: '100%', height: '32px' }} />
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => loadAudioForSession(t.sessionId)}
+                                disabled={isLoading}
+                                style={{
+                                  padding: '5px 10px',
+                                  borderRadius: '7px',
+                                  background: 'rgba(56, 189, 248, 0.16)',
+                                  border: '1px solid rgba(56, 189, 248, 0.4)',
+                                  color: '#7dd3fc',
+                                  fontSize: '11.5px',
+                                  fontWeight: '700',
+                                  cursor: isLoading ? 'wait' : 'pointer'
+                                }}
+                              >
+                                {isLoading ? '⏳ Loading...' : '▶️ Load & Play'}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              }
+
+              const r = entry.rec;
+              const modeMeta = EXERCISE_TYPE_META[r.exerciseType] || { icon: '🎙️', label: r.exerciseType, color: '#94a3b8' };
+              const url = audioUrlsById[r.sessionId];
+              const isLoading = loadingAudioId === r.sessionId;
+              const isHighlighted = r.sessionId === highlightedSessionId;
+
+              return (
+                <div
+                  key={r.sessionId}
+                  ref={el => { itemRefs.current[r.sessionId] = el; }}
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: '12px',
+                    background: isHighlighted ? 'rgba(56, 189, 248, 0.12)' : 'rgba(255,255,255,0.03)',
+                    border: isHighlighted ? '1px solid rgba(56, 189, 248, 0.65)' : '1px solid rgba(255,255,255,0.09)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px'
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '12.5px', fontWeight: '800', color: modeMeta.color }}>
+                        {modeMeta.icon} {modeMeta.label}
+                      </span>
+                      <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                        {r.date} {r.timestamp ? new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                      </span>
+                      {r.label && (
+                        <span style={{ fontSize: '12px', color: '#fff', fontWeight: '600' }}>· {r.label}</span>
+                      )}
+                      <span style={{ fontSize: '11px', fontWeight: '700', padding: '2px 8px', borderRadius: '999px', background: badge.bg, border: `1px solid ${badge.border}`, color: badge.color }}>
+                        {badge.label}{detail ? ` · ${detail}` : ''}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '12px', fontWeight: '700', color: '#7dd3fc' }}>
+                        {r.wpm ?? '—'} WPM · {r.pauseRatePct !== null ? `${r.pauseRatePct}% pause` : '—'} · {formatRecordingDuration(r.totalDurationSec || 0)} · {formatBytes(r.sizeBytes)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (audioUrlsRef.current[r.sessionId]) {
+                            try { URL.revokeObjectURL(audioUrlsRef.current[r.sessionId]); } catch {}
+                          }
+                          deleteSavedRecording(r.sessionId);
+                        }}
+                        title="Delete saved recording"
+                        style={{ background: 'none', border: 'none', color: '#fca5a5', cursor: 'pointer', fontSize: '14px' }}
+                      >
+                        🗑️
+                      </button>
+                    </div>
+                  </div>
+
+                  {url ? (
+                    <audio controls src={url} style={{ width: '100%', height: '34px' }} />
+                  ) : (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => loadAudioForSession(r.sessionId)}
+                        disabled={isLoading}
+                        style={{
+                          padding: '5px 12px',
+                          borderRadius: '8px',
+                          background: 'rgba(56, 189, 248, 0.16)',
+                          border: '1px solid rgba(56, 189, 248, 0.4)',
+                          color: '#7dd3fc',
+                          fontSize: '12px',
+                          fontWeight: '700',
+                          cursor: isLoading ? 'wait' : 'pointer'
+                        }}
+                      >
+                        {isLoading ? '⏳ Loading audio...' : '▶️ Load & Play Recording'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

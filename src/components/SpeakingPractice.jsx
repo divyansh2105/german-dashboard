@@ -4,6 +4,7 @@ import {
   GROQ_API_KEY_STORAGE,
   STT_ENGINE_STORAGE,
   getSupportedAudioMimeType,
+  createVoiceMediaRecorder,
   transcribeWithGroqWhisper,
   computeSpeechStats,
   formatRecordingDuration
@@ -419,7 +420,7 @@ export default function SpeakingPractice() {
       setActiveStream(stream);
 
       const { mimeType } = getSupportedAudioMimeType();
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const recorder = createVoiceMediaRecorder(stream, mimeType);
       mediaRecorderRef.current = recorder;
       audioChunksRef.current = [];
       whisperBaseTextRef.current = userInput ? userInput.trim() : '';
@@ -463,7 +464,7 @@ export default function SpeakingPractice() {
           if (activeModeRef.current === 'evaluation' || activeModeRef.current === 'conversation') {
             const durationSec = typeof duration === 'number' && duration > 0 ? duration : elapsedSec;
             const audioUrl = URL.createObjectURL(audioBlob);
-            setParagraphRecordings(prev => [...prev, { durationSec, segments, words, audioAnalysis, audioUrl }]);
+            setParagraphRecordings(prev => [...prev, { durationSec, segments, words, audioAnalysis, audioUrl, audioBlob }]);
           }
         } catch (err) {
           console.error('Groq Whisper transcription error:', err);
@@ -612,7 +613,8 @@ export default function SpeakingPractice() {
     recordSpeakingStat({
       exerciseType: 'conversation',
       label: activeTopicHelp?.title || 'Conversation',
-      stats: msgStats
+      stats: msgStats,
+      audioBlob: paragraphRecordings[paragraphRecordings.length - 1]?.audioBlob || null
     });
     const audioUrls = paragraphRecordings.map(r => r.audioUrl).filter(Boolean);
     const newMessages = [...messages, { role: 'user', text: promptText, stats: msgStats, audioUrls }];
@@ -708,7 +710,8 @@ CRITICAL FEEDBACK & TIP DIRECTIVES FOR USER'S SPOKEN RESPONSES:
     recordSpeakingStat({
       exerciseType: 'paragraph',
       label: activeTopicHelp?.title || 'Paragraph Evaluation',
-      stats: evalStats
+      stats: evalStats,
+      audioBlob: paragraphRecordings[paragraphRecordings.length - 1]?.audioBlob || null
     });
 
     const systemInstruction = `You are a helpful German grammar tutor evaluating a B1 student's written or spoken paragraph.

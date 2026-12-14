@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { queryGemini } from '../utils/geminiApi';
 import {
   getSupportedAudioMimeType,
+  createVoiceMediaRecorder,
   transcribeWithGroqWhisper,
   computeSpeechStats,
   formatRecordingDuration
@@ -430,7 +431,7 @@ export default function FluencyPractice({
       setActiveStream(stream);
 
       const { mimeType } = getSupportedAudioMimeType();
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const recorder = createVoiceMediaRecorder(stream, mimeType);
       mediaRecorderRef.current = recorder;
       audioChunksRef.current = [];
       whisperBaseTextRef.current = userTranslation ? userTranslation.trim() : '';
@@ -473,7 +474,7 @@ export default function FluencyPractice({
           }
           const durationSec = typeof duration === 'number' && duration > 0 ? duration : elapsedSec;
           const audioUrl = URL.createObjectURL(audioBlob);
-          setFluencyRecordings(prev => [...prev, { durationSec, segments, words, audioAnalysis, audioUrl }]);
+          setFluencyRecordings(prev => [...prev, { durationSec, segments, words, audioAnalysis, audioUrl, audioBlob }]);
         } catch (err) {
           console.error('Groq Whisper transcription error in Fluency:', err);
           setWhisperError(`Whisper error: ${err.message}`);
@@ -727,7 +728,8 @@ Output raw JSON only. Do not wrap in markdown code fences.`;
     recordSpeakingStat({
       exerciseType: 'fluency',
       label: currentScenario?.title || currentScenario?.category || 'Fluency Practice',
-      stats: computedStats
+      stats: computedStats,
+      audioBlob: fluencyRecordings[fluencyRecordings.length - 1]?.audioBlob || null
     });
     setIsEvaluating(true);
 

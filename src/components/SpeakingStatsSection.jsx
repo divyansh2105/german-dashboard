@@ -60,7 +60,9 @@ export default function SpeakingStatsSection({
   showSessionTable = false,
   onDeleteSpeakingSession,
   onClearSpeakingHistory,
-  onRefreshSpeakingStats
+  onRefreshSpeakingStats,
+  savedRecordingIds = null,
+  onSelectSavedRecording
 }) {
   const [exerciseFilter, setExerciseFilter] = useState('all');
   const [chartMetric, setChartMetric] = useState('wpm');
@@ -268,6 +270,7 @@ export default function SpeakingStatsSection({
             x: Number(x.toFixed(1)),
             y: Number(y.toFixed(1)),
             groupIdx: colIdx,
+            sessionId: item.id,
             value: item[chartMetric],
             date: item.date,
             timestamp: item.timestamp,
@@ -334,6 +337,7 @@ export default function SpeakingStatsSection({
       return {
         x: Number(x.toFixed(1)),
         y: Number(y.toFixed(1)),
+        sessionId: item.id,
         value: item[chartMetric],
         date: item.date,
         timestamp: item.timestamp,
@@ -682,6 +686,20 @@ export default function SpeakingStatsSection({
                   setHoveredIdx(Math.max(0, Math.min(count - 1, idx)));
                 }}
                 onMouseLeave={() => setHoveredIdx(null)}
+                onClick={() => {
+                  if (hoveredIdx === null || !onSelectSavedRecording || !savedRecordingIds) return;
+                  if (chartData.isMulti) {
+                    const match = chartData.series
+                      .map(sr => sr.pointByGroup?.[hoveredIdx])
+                      .find(pt => pt?.sessionId && savedRecordingIds.has(pt.sessionId));
+                    if (match) onSelectSavedRecording(match.sessionId);
+                  } else {
+                    const pt = chartData.points[hoveredIdx];
+                    if (pt?.sessionId && savedRecordingIds.has(pt.sessionId)) {
+                      onSelectSavedRecording(pt.sessionId);
+                    }
+                  }
+                }}
               >
                 <svg
                   width={chartData.W}
@@ -729,16 +747,30 @@ export default function SpeakingStatsSection({
                         )}
                         {sr.points.map((pt, i) => {
                           const isHovered = hoveredIdx === pt.groupIdx;
+                          const hasSaved = Boolean(pt.sessionId && savedRecordingIds?.has(pt.sessionId));
+                          const r = isHovered ? chartData.dotRadius + 2 : chartData.dotRadius;
                           return (
-                            <circle
-                              key={i}
-                              cx={pt.x}
-                              cy={pt.y}
-                              r={isHovered ? chartData.dotRadius + 2 : chartData.dotRadius}
-                              fill={sr.color}
-                              stroke={isHovered ? '#fff' : '#0f172a'}
-                              strokeWidth={isHovered ? 2 : 1.5}
-                            />
+                            <g key={i}>
+                              {hasSaved && (
+                                <circle
+                                  cx={pt.x}
+                                  cy={pt.y}
+                                  r={r + 3.5}
+                                  fill="none"
+                                  stroke="#ffffff"
+                                  strokeOpacity="0.75"
+                                  strokeWidth="1.5"
+                                />
+                              )}
+                              <circle
+                                cx={pt.x}
+                                cy={pt.y}
+                                r={r}
+                                fill={sr.color}
+                                stroke={isHovered ? '#fff' : '#0f172a'}
+                                strokeWidth={isHovered ? 2 : 1.5}
+                              />
+                            </g>
                           );
                         })}
                       </g>
@@ -757,16 +789,30 @@ export default function SpeakingStatsSection({
                       )}
                       {chartData.points.map((pt, i) => {
                         const isHovered = hoveredIdx === i;
+                        const hasSaved = Boolean(pt.sessionId && savedRecordingIds?.has(pt.sessionId));
+                        const r = isHovered ? chartData.dotRadius + 2 : chartData.dotRadius;
                         return (
-                          <circle
-                            key={i}
-                            cx={pt.x}
-                            cy={pt.y}
-                            r={isHovered ? chartData.dotRadius + 2 : chartData.dotRadius}
-                            fill={chartData.metricMeta.color}
-                            stroke={isHovered ? '#fff' : '#0f172a'}
-                            strokeWidth={isHovered ? 2 : 1.5}
-                          />
+                          <g key={i}>
+                            {hasSaved && (
+                              <circle
+                                cx={pt.x}
+                                cy={pt.y}
+                                r={r + 3.5}
+                                fill="none"
+                                stroke="#ffffff"
+                                strokeOpacity="0.75"
+                                strokeWidth="1.5"
+                              />
+                            )}
+                            <circle
+                              cx={pt.x}
+                              cy={pt.y}
+                              r={r}
+                              fill={chartData.metricMeta.color}
+                              stroke={isHovered ? '#fff' : '#0f172a'}
+                              strokeWidth={isHovered ? 2 : 1.5}
+                            />
+                          </g>
                         );
                       })}
                     </>
@@ -815,8 +861,14 @@ export default function SpeakingStatsSection({
                             <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: sr.color, display: 'inline-block' }} />
                             <span style={{ color: sr.color, fontWeight: '700' }}>{sr.label}:</span>
                             <strong>{pt.value}{chartData.metricMeta.unit}</strong>
+                            {pt.sessionId && savedRecordingIds?.has(pt.sessionId) && <span>🎧</span>}
                           </div>
                         ))}
+                        {activeRows.some(({ pt }) => pt.sessionId && savedRecordingIds?.has(pt.sessionId)) && (
+                          <div style={{ marginTop: '4px', fontSize: '10.5px', color: '#86efac', fontWeight: '700' }}>
+                            🎧 Click point to play saved drill
+                          </div>
+                        )}
                       </div>
                     );
                   }
@@ -826,6 +878,7 @@ export default function SpeakingStatsSection({
                   const timeStr = pt.timestamp
                     ? new Date(pt.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                     : '';
+                  const hasSaved = Boolean(pt.sessionId && savedRecordingIds?.has(pt.sessionId));
                   return (
                     <div
                       style={{
@@ -854,6 +907,11 @@ export default function SpeakingStatsSection({
                       {pt.label && (
                         <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '1px', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {pt.label}
+                        </div>
+                      )}
+                      {hasSaved && (
+                        <div style={{ marginTop: '4px', fontSize: '10.5px', color: '#86efac', fontWeight: '700' }}>
+                          🎧 Click point to play saved recording
                         </div>
                       )}
                     </div>

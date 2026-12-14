@@ -2,11 +2,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import { queryGemini } from '../utils/geminiApi';
 import {
   getSupportedAudioMimeType,
+  createVoiceMediaRecorder,
   transcribeWithGroqWhisper,
   computeSpeechStats,
   formatRecordingDuration
 } from '../utils/groqWhisper';
-import { recordSpeakingStat } from '../utils/speakingStatsHistory';
+import { recordSpeakingStat, loadSpeakingStatsHistory } from '../utils/speakingStatsHistory';
+import { maybeAutoSaveCompressionDrill } from '../utils/audioRecordingStore';
 
 const ANSWER_SEC_STORAGE_KEY = 'b1_interview_answer_sec';
 const LIVE_WPM_STORAGE_KEY = 'b1_live_wpm_enabled';
@@ -75,6 +77,8 @@ export function useSpeakingTimerTools({
   const compressionRecogRef = useRef(null);
   const compressionStartTimeRef = useRef(0);
   const compressionTranscriptRef = useRef('');
+  const compressionTakesRef = useRef([]);
+  const drillHistorySnapshotRef = useRef([]);
 
   const onStartRef = useRef(onStartRecording);
   const onStopRef = useRef(onStopRecording);
@@ -358,6 +362,10 @@ export function useSpeakingTimerTools({
 
   const startCompressionTake = async (stepIdx) => {
     const targetSec = COMPRESSION_STEPS[stepIdx] || 60;
+    if (stepIdx === 0) {
+      compressionTakesRef.current = [];
+      drillHistorySnapshotRef.current = loadSpeakingStatsHistory();
+    }
     setToolError(null);
     setCompressionStep(stepIdx);
     setCompressionSecLeft(targetSec);
@@ -368,26 +376,32 @@ export function useSpeakingTimerTools({
         text: transcriptText,
         recordings: recObj ? [recObj] : []
       });
-      recordSpeakingStat({
+      const statEntry = recordSpeakingStat({
         exerciseType: 'compression',
         label: `4/3/2 Take #${stepIdx + 1} (${targetSec}s)`,
         stats,
         takeNumber: stepIdx + 1,
         targetSec
       });
-      setCompressionTakes(prev => [
-        ...prev,
-        {
-          takeNumber: stepIdx + 1,
-          targetSec,
-          transcript: transcriptText,
-          stats,
-          recording: recObj || null,
-          audioUrl: recObj?.audioUrl || null
-        }
-      ]);
+      const nextTakeObj = {
+        takeNumber: stepIdx + 1,
+        targetSec,
+        transcript: transcriptText,
+        stats,
+        statEntry,
+        recording: recObj || null,
+        audioUrl: recObj?.audioUrl || null
+      };
+      const updatedTakes = [...compressionTakesRef.current, nextTakeObj];
+      compressionTakesRef.current = updatedTakes;
+      setCompressionTakes(updatedTakes);
+
       if (stepIdx >= COMPRESSION_STEPS.length - 1) {
         setCompressionPhase('done');
+        maybeAutoSaveCompressionDrill({
+          takes: updatedTakes,
+          historyBeforeDrill: drillHistorySnapshotRef.current
+        }).catch(() => {});
       } else {
         setCompressionStep(stepIdx + 1);
         setCompressionSecLeft(COMPRESSION_STEPS[stepIdx + 1]);
@@ -417,7 +431,7 @@ export function useSpeakingTimerTools({
         compressionStreamRef.current = stream;
         setCompressionStream(stream);
         const { mimeType } = getSupportedAudioMimeType();
-        const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        const recorder = createVoiceMediaRecorder(stream, mimeType);
         compressionRecorderRef.current = recorder;
         compressionChunksRef.current = [];
         compressionStartTimeRef.current = Date.now();
@@ -454,7 +468,7 @@ export function useSpeakingTimerTools({
             });
             const durationSec = typeof duration === 'number' && duration > 0 ? duration : elapsedSec;
             const audioUrl = URL.createObjectURL(audioBlob);
-            finalizeTake((transcript || '').trim(), { durationSec, segments, words, audioAnalysis, audioUrl });
+            finalizeTake((transcript || '').trim(), { durationSec, segments, words, audioAnalysis, audioUrl, audioBlob });
           } catch (err) {
             setToolError(`Whisper error: ${err.message}`);
             setCompressionPhase(stepIdx === 0 ? 'ready' : 'between');

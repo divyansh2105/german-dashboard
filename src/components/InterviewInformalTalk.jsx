@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { queryGemini } from '../utils/geminiApi';
 import {
   getSupportedAudioMimeType,
+  createVoiceMediaRecorder,
   transcribeWithGroqWhisper,
   computeSpeechStats
 } from '../utils/groqWhisper';
@@ -226,7 +227,7 @@ export default function InterviewInformalTalk({
       mediaStreamRef.current = stream;
       setActiveStream(stream);
       const { mimeType } = getSupportedAudioMimeType();
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      const recorder = createVoiceMediaRecorder(stream, mimeType);
       mediaRecorderRef.current = recorder;
       audioChunksRef.current = [];
       whisperBaseTextRef.current = userAnswerRef.current.trim();
@@ -270,7 +271,7 @@ export default function InterviewInformalTalk({
           }
           const durationSec = typeof duration === 'number' && duration > 0 ? duration : elapsedSec;
           const audioUrl = URL.createObjectURL(audioBlob);
-          setRecordings(prev => [...prev, { durationSec, segments, words, audioAnalysis, audioUrl }]);
+          setRecordings(prev => [...prev, { durationSec, segments, words, audioAnalysis, audioUrl, audioBlob }]);
         } catch (err) {
           setErrorMsg(`Whisper error: ${err.message}`);
         } finally {
@@ -465,7 +466,8 @@ export default function InterviewInformalTalk({
     recordSpeakingStat({
       exerciseType: 'interview',
       label: `${currentCategoryMeta?.shortLabel || currentQuestion?.categoryId || 'Interview'}${latestInterviewerTurn ? ' (Follow-Up)' : ''}`,
-      stats: turnStats
+      stats: turnStats,
+      audioBlob: recordings[recordings.length - 1]?.audioBlob || null
     });
     const turnAudioUrls = recordings.map(r => r.audioUrl).filter(Boolean);
 

@@ -40,6 +40,15 @@ export function getSupportedAudioMimeType() {
   return { mimeType: '', extension: 'webm' };
 }
 
+export function createVoiceMediaRecorder(stream, mimeType) {
+  const opts = mimeType ? { mimeType, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 };
+  try {
+    return new MediaRecorder(stream, opts);
+  } catch {
+    return mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+  }
+}
+
 export async function analyzeAudioPauses(
   audioBlob,
   { pauseThresholdSec = 0.4, longPauseThresholdSec = 1.0 } = {}

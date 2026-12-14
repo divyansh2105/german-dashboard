@@ -1,3 +1,5 @@
+import { maybeAutoSaveSingleRecording } from './audioRecordingStore';
+
 export const SPEAKING_STATS_STORAGE_KEY = 'b1_speaking_stats_history';
 export const SPEAKING_STATS_UPDATED_EVENT = 'b1-speaking-stats-updated';
 const MAX_ENTRIES = 1000;
@@ -35,7 +37,8 @@ export function recordSpeakingStat({
   label = '',
   stats,
   takeNumber = null,
-  targetSec = null
+  targetSec = null,
+  audioBlob = null
 }) {
   if (!stats) return null;
   if (!stats.hasAudio && (stats.wordCount || 0) < 3) return null;
@@ -88,6 +91,10 @@ export function recordSpeakingStat({
     window.dispatchEvent(new CustomEvent(SPEAKING_STATS_UPDATED_EVENT, {
       detail: { list: nextList, entry }
     }));
+  }
+
+  if (audioBlob && exerciseType !== 'compression') {
+    maybeAutoSaveSingleRecording({ entry, audioBlob, prevHistory: prev }).catch(() => {});
   }
 
   return entry;
