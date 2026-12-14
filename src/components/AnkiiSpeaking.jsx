@@ -45,6 +45,11 @@ const SpeechRecognition = typeof window !== 'undefined'
   ? (window.SpeechRecognition || window.webkitSpeechRecognition || null)
   : null;
 
+const isIOSDevice = typeof navigator !== 'undefined' && (
+  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+);
+
 // Persistent utterance cache to prevent WebKit / iOS Safari from garbage collecting
 // SpeechSynthesisUtterance mid-speech before the onend event has fired
 if (typeof window !== 'undefined') {
@@ -374,6 +379,8 @@ export default function AnkiiSpeaking({
   const [isVoiceReady, setIsVoiceReady] = useState(false);
   const [voiceFeedbackMsg, setVoiceFeedbackMsg] = useState(null);
   const [lastHeardVoice, setLastHeardVoice] = useState('');
+  const [voiceStatus, setVoiceStatus] = useState('idle'); // 'idle' | 'listening' | 'tts' | 'restarting' | 'error'
+  const [voiceErrorMsg, setVoiceErrorMsg] = useState(null);
   const voiceFeedbackTimeoutRef = useRef(null);
   const recognitionRef = useRef(null);
   const startRecognitionRef = useRef(null);
@@ -702,28 +709,38 @@ export default function AnkiiSpeaking({
   // Audio Speech Helpers & WebKit iOS Voice Coordination
   // ----------------------------------------------------
 
+  const stopRecognitionInstance = useCallback(() => {
+    const rec = recognitionRef.current;
+    if (!rec) return;
+    recognitionRef.current = null;
+    try {
+      rec.onstart = null;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      rec.abort();
+    } catch (e) {}
+  }, []);
+
   const pauseRecognitionForTts = useCallback(() => {
     isSpeakingRef.current = true;
     if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
     if (resumeVoiceTimeoutRef.current) clearTimeout(resumeVoiceTimeoutRef.current);
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.abort();
-      } catch (e) {}
-    }
-  }, []);
+    stopRecognitionInstance();
+    if (isMountedRef.current) setVoiceStatus('tts');
+  }, [stopRecognitionInstance]);
 
   const resumeRecognitionAfterTts = useCallback(() => {
     if (resumeVoiceTimeoutRef.current) clearTimeout(resumeVoiceTimeoutRef.current);
     if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
     lastSpeakingEndTimeRef.current = Date.now();
-    // 200ms settle delay allows iOS AVAudioSession to release the playback hardware lock
+    // 400ms settle delay on iOS allows AVAudioSession to release the playback hardware lock
     resumeVoiceTimeoutRef.current = setTimeout(() => {
       isSpeakingRef.current = false;
       if (isVoiceActiveRef.current && isMountedRef.current && startRecognitionRef.current) {
         startRecognitionRef.current();
       }
-    }, 200);
+    }, isIOSDevice ? 400 : 200);
   }, []);
 
   const speakGerman = useCallback((text, onEnd) => {
@@ -1423,6 +1440,7 @@ export default function AnkiiSpeaking({
     }
     setReviewPhase('speaking_de');
     setReviewCountdown(0);
+    setLastHeardVoice('');
 
     const deWord = getAudioGermanWord(card.word);
     speakGerman(deWord, () => {
@@ -1938,29 +1956,23 @@ export default function AnkiiSpeaking({
     if (!isVoiceActive || !isAnyActive) {
       isStoppingManuallyRef.current = true;
       if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch (e) { }
-        recognitionRef.current = null;
-      }
+      stopRecognitionInstance();
+      setVoiceStatus('idle');
+      setVoiceErrorMsg(null);
       return;
     }
 
     isStoppingManuallyRef.current = false;
-    let recognition = null;
 
     const startRecognition = () => {
       if (isStoppingManuallyRef.current || !isMountedRef.current) return;
       // If TTS is currently speaking, wait; resumeRecognitionAfterTts will fire once speech finishes
       if (isSpeakingRef.current) return;
 
+      let recognition = null;
       try {
         if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
-        if (recognitionRef.current) {
-          try { recognitionRef.current.abort(); } catch (e) {}
-          recognitionRef.current = null;
-        }
+        stopRecognitionInstance();
 
         lastProcessedResultIndexRef.current = -1;
         recognition = new SpeechRecognition();
@@ -1968,12 +1980,19 @@ export default function AnkiiSpeaking({
         recognition.interimResults = true;
         recognition.maxAlternatives = 3;
         recognition.lang = 'en-US';
+        recognitionRef.current = recognition;
 
         recognition.onstart = () => {
+          if (recognitionRef.current !== recognition) return;
           hasEverStartedSuccessfullyRef.current = true;
+          if (isMountedRef.current) {
+            setVoiceStatus('listening');
+            setVoiceErrorMsg(null);
+          }
         };
 
         recognition.onresult = (event) => {
+          if (recognitionRef.current !== recognition) return;
           // While device is speaking out loud or within 250ms cooldown, discard mic input to prevent self-triggering
           if (isSpeakingRef.current || Date.now() - lastSpeakingEndTimeRef.current < 250) {
             return;
@@ -2010,20 +2029,40 @@ export default function AnkiiSpeaking({
         };
 
         recognition.onerror = (event) => {
+          if (recognitionRef.current !== recognition) return;
           console.warn('SpeechRecognition error:', event.error);
           // Only permanently abort if genuine permission denial on initial start
           if ((event.error === 'not-allowed' || event.error === 'service-not-allowed') && !hasEverStartedSuccessfullyRef.current) {
             isStoppingManuallyRef.current = true;
+            if (isMountedRef.current) {
+              setVoiceStatus('error');
+              setVoiceErrorMsg('Mic blocked — allow microphone in Safari Settings');
+            }
             setIsVoiceActive(false);
             alert('Microphone permission was denied. Please allow microphone access to use Voice Control.');
+            return;
+          }
+          if (event.error === 'audio-capture' || event.error === 'network' || event.error === 'aborted') {
+            if (isMountedRef.current) setVoiceStatus('restarting');
+            if (!isStoppingManuallyRef.current && isMountedRef.current && isVoiceActiveRef.current && !isSpeakingRef.current) {
+              if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
+              restartTimeoutRef.current = setTimeout(() => {
+                if (!isStoppingManuallyRef.current && isMountedRef.current && isVoiceActiveRef.current && !isSpeakingRef.current) {
+                  startRecognition();
+                }
+              }, 500);
+            }
           }
         };
 
         recognition.onend = () => {
+          if (recognitionRef.current !== recognition) return;
+          recognitionRef.current = null;
           if (isStoppingManuallyRef.current || !isMountedRef.current) return;
           // If TTS is speaking, do not restart yet; resumeRecognitionAfterTts will restart it when TTS finishes
           if (isSpeakingRef.current) return;
 
+          if (isMountedRef.current) setVoiceStatus('restarting');
           // Restart recognition after 300ms buffer so iOS WebKit can cycle its audio session cleanly
           if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
           restartTimeoutRef.current = setTimeout(() => {
@@ -2034,9 +2073,10 @@ export default function AnkiiSpeaking({
         };
 
         recognition.start();
-        recognitionRef.current = recognition;
       } catch (err) {
         console.warn('SpeechRecognition start failed, scheduling retry...', err);
+        if (recognitionRef.current === recognition) recognitionRef.current = null;
+        if (isMountedRef.current) setVoiceStatus('restarting');
         if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
         restartTimeoutRef.current = setTimeout(() => {
           if (!isStoppingManuallyRef.current && isMountedRef.current && isVoiceActiveRef.current && !isSpeakingRef.current) {
@@ -2052,14 +2092,9 @@ export default function AnkiiSpeaking({
     return () => {
       isStoppingManuallyRef.current = true;
       if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch (e) { }
-      }
-      recognitionRef.current = null;
+      stopRecognitionInstance();
     };
-  }, [isVoiceActive, sessionActive, sessionFinished, isReviewActive]);
+  }, [isVoiceActive, sessionActive, sessionFinished, isReviewActive, stopRecognitionInstance]);
 
   // Restore a word from the Deleted Words Manager Modal
   const handleRestoreWordFromModal = useCallback((wordToRestore) => {
@@ -3065,7 +3100,7 @@ export default function AnkiiSpeaking({
         )}
 
         {/* Voice Feedback Floating HUD */}
-        {isVoiceActive && (voiceFeedbackMsg || lastHeardVoice) && (
+        {isVoiceActive && (
           <div style={{
             position: 'fixed',
             bottom: '24px',
@@ -3077,7 +3112,11 @@ export default function AnkiiSpeaking({
             gap: '10px',
             padding: '8px 18px',
             borderRadius: '30px',
-            background: voiceFeedbackMsg ? 'rgba(16, 185, 129, 0.95)' : 'rgba(15, 23, 42, 0.85)',
+            background: voiceFeedbackMsg
+              ? 'rgba(16, 185, 129, 0.95)'
+              : voiceErrorMsg
+                ? 'rgba(239, 68, 68, 0.9)'
+                : 'rgba(15, 23, 42, 0.85)',
             backdropFilter: 'blur(10px)',
             border: '1px solid rgba(255, 255, 255, 0.2)',
             boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4)',
@@ -3085,10 +3124,23 @@ export default function AnkiiSpeaking({
             fontSize: '13px',
             fontWeight: '700',
             animation: 'fadeIn 0.2s ease',
-            pointerEvents: 'none'
+            pointerEvents: 'none',
+            whiteSpace: 'nowrap'
           }}>
-            <span style={{ fontSize: '15px' }}>{voiceFeedbackMsg ? '⚡' : '🎙️'}</span>
-            <span>{voiceFeedbackMsg || `Heard: "${lastHeardVoice}"`}</span>
+            <span style={{ fontSize: '15px' }}>
+              {voiceFeedbackMsg ? '⚡' : voiceErrorMsg ? '⚠️' : voiceStatus === 'tts' ? '🔊' : '🎙️'}
+            </span>
+            <span>
+              {voiceFeedbackMsg
+                || voiceErrorMsg
+                || (voiceStatus === 'tts'
+                  ? 'Speaking...'
+                  : lastHeardVoice
+                    ? `Heard: "${lastHeardVoice}"`
+                    : voiceStatus === 'listening'
+                      ? 'Listening... (say "Restore" / "Delete")'
+                      : 'Starting mic...')}
+            </span>
           </div>
         )}
 
