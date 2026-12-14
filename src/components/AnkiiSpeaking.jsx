@@ -716,14 +716,14 @@ export default function AnkiiSpeaking({
   const resumeRecognitionAfterTts = useCallback(() => {
     if (resumeVoiceTimeoutRef.current) clearTimeout(resumeVoiceTimeoutRef.current);
     if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
-    // 350ms settle delay allows iOS AVAudioSession to release the playback hardware lock
+    lastSpeakingEndTimeRef.current = Date.now();
+    // 200ms settle delay allows iOS AVAudioSession to release the playback hardware lock
     resumeVoiceTimeoutRef.current = setTimeout(() => {
       isSpeakingRef.current = false;
-      lastSpeakingEndTimeRef.current = Date.now();
       if (isVoiceActiveRef.current && isMountedRef.current && startRecognitionRef.current) {
         startRecognitionRef.current();
       }
-    }, 350);
+    }, 200);
   }, []);
 
   const speakGerman = useCallback((text, onEnd) => {
@@ -1667,12 +1667,18 @@ export default function AnkiiSpeaking({
 
     if (nextPaused) {
       clearReviewTimers();
+      if (ttsWatchdogRef.current) clearTimeout(ttsWatchdogRef.current);
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      if (isMountedRef.current) {
+        setIsSpeaking(false);
+        setSpeakingPhase(null);
+      }
+      resumeRecognitionAfterTts();
       setReviewPhase('paused');
     } else {
       playReviewCard(reviewIndexRef.current);
     }
-  }, [isReviewPaused, clearReviewTimers, playReviewCard]);
+  }, [isReviewPaused, clearReviewTimers, playReviewCard, resumeRecognitionAfterTts]);
 
   // Review List Navigation
   const handleReviewNext = useCallback(() => {
@@ -1795,8 +1801,8 @@ export default function AnkiiSpeaking({
   const handleVoiceCommand = useCallback((rawText) => {
     if (!rawText) return false;
 
-    // While device is speaking out loud or within 400ms cooldown, disable recognizing instructions to prevent self-triggering
-    const isTtsSpeaking = isSpeakingRef.current || (Date.now() - lastSpeakingEndTimeRef.current < 400);
+    // While device is speaking out loud or within 250ms cooldown, disable recognizing instructions to prevent self-triggering
+    const isTtsSpeaking = isSpeakingRef.current || (Date.now() - lastSpeakingEndTimeRef.current < 250);
 
     if (isTtsSpeaking) return false;
 
@@ -1806,13 +1812,13 @@ export default function AnkiiSpeaking({
 
     // Review List Voice Commands
     if (isReviewActiveRef.current) {
-      if (/\b(restore|wiederherstellen)\b/i.test(text)) {
+      if (/\b(restore|restored|restoring|wiederherstellen)\b/i.test(text)) {
         lastExecutedCommandTimeRef.current = Date.now();
         triggerVoiceFeedback('Restore [↩️]');
         handleReviewRestoreCurrent();
         return true;
       }
-      if (/\b(delete|löschen|archive)\b/i.test(text)) {
+      if (/\b(delete|deleted|deleting|delite|delight|the lead|dilit|remove|removed|archive|archived|discard|trash|löschen|lösch|entfernen)\b/i.test(text)) {
         if (timeSinceLastCommand < 800) return false;
         lastExecutedCommandTimeRef.current = Date.now();
         triggerVoiceFeedback('Delete → 2nd List [🗑️]');
@@ -1968,8 +1974,8 @@ export default function AnkiiSpeaking({
         };
 
         recognition.onresult = (event) => {
-          // While device is speaking out loud or within 400ms cooldown, discard mic input to prevent self-triggering
-          if (isSpeakingRef.current || Date.now() - lastSpeakingEndTimeRef.current < 400) {
+          // While device is speaking out loud or within 250ms cooldown, discard mic input to prevent self-triggering
+          if (isSpeakingRef.current || Date.now() - lastSpeakingEndTimeRef.current < 250) {
             return;
           }
 
@@ -1989,7 +1995,7 @@ export default function AnkiiSpeaking({
 
             for (let j = 0; j < event.results[i].length; j++) {
               const transcript = event.results[i][j].transcript.trim();
-              if (transcript) {
+              if (j === 0 && transcript) {
                 setLastHeardVoice(transcript);
               }
               if (handleVoiceCommandRef.current && transcript) {
@@ -2438,11 +2444,11 @@ export default function AnkiiSpeaking({
                   fontWeight: '700',
                   cursor: 'pointer'
                 }}
-                title={isVoiceActive ? "Voice control active. Say 'Restore' to restore the word hands-free!" : "Click to enable voice control"}
+                title={isVoiceActive ? "Voice control active. Say 'Restore' or 'Delete' hands-free!" : "Click to enable voice control"}
               >
                 <span>{isVoiceActive ? '🎙️ Voice: ON' : '🎙️ Voice: OFF'}</span>
                 {isVoiceActive && (
-                  <span style={{ fontSize: '10.5px', color: '#6ee7b7' }}>(Say "Restore")</span>
+                  <span style={{ fontSize: '10.5px', color: '#6ee7b7' }}>(Say "Restore" / "Delete")</span>
                 )}
               </button>
             )}
@@ -2954,8 +2960,8 @@ export default function AnkiiSpeaking({
               </span>
             </button>
 
-            {/* Controls Bar: Prev, Pause/Resume, Restore, Next, Repeat */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px', marginTop: '4px' }}>
+            {/* Controls Bar: Prev, Pause/Resume, Restore, Delete, Skip, Repeat */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '6px', marginTop: '4px' }}>
               <button
                 type="button"
                 onClick={handleReviewPrev}
