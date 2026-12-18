@@ -1777,6 +1777,11 @@ export default function AnkiiSpeaking({
     setIsEditingReviewCounter(false);
   }, [clearReviewTimers, persistReviewPosition]);
 
+  const handleExitReviewRef = useRef(handleExitReview);
+  useEffect(() => {
+    handleExitReviewRef.current = handleExitReview;
+  }, [handleExitReview]);
+
   useEffect(() => {
     if (!isReviewActive) return;
 
@@ -1792,13 +1797,13 @@ export default function AnkiiSpeaking({
         const latestIdx = reviewListRef.current.length > 0
           ? Math.max(0, Math.min(reviewIndexRef.current, reviewListRef.current.length - 1))
           : 0;
-        handleExitReview();
+        handleExitReviewRef.current();
         setAutoExitNotice(`⏱️ Review automatically exited after 20 minutes — saved at word #${latestIdx + 1}.`);
       }
     }, 1000);
 
     return () => clearInterval(intervalId);
-  }, [isReviewActive, handleExitReview, REVIEW_AUTO_EXIT_MS]);
+  }, [isReviewActive, REVIEW_AUTO_EXIT_MS]);
 
   // ----------------------------------------------------
   // Voice Command Trigger & Continuous Speech Recognition
