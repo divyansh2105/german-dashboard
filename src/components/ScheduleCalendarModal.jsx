@@ -5,7 +5,7 @@ const START_HOUR = 9;
 const END_HOUR = 25; // 25 = 1:00 AM
 const HOUR_HEIGHT = 64; // px per hour
 
-const CATEGORY_META = {
+export const CATEGORY_META = {
   wakeup: {
     label: 'Wakeup',
     color: '#fbbf24',
@@ -44,7 +44,7 @@ const CATEGORY_META = {
 };
 
 // Daily recurring schedule (minutes from midnight; >= 1440 means after midnight)
-const DAILY_EVENTS = [
+export const DAILY_EVENTS = [
   {
     id: 'wakeup',
     title: 'Wakeup',
@@ -118,7 +118,7 @@ function formatHourLabel(hour24) {
   return h < 12 ? `${h} AM` : `${h - 12} PM`;
 }
 
-function formatTime(totalMin) {
+export function formatTime(totalMin) {
   const m = totalMin % (24 * 60);
   const h24 = Math.floor(m / 60);
   const mins = m % 60;
@@ -127,7 +127,7 @@ function formatTime(totalMin) {
   return mins === 0 ? `${h12}:00 ${suffix}` : `${h12}:${String(mins).padStart(2, '0')} ${suffix}`;
 }
 
-function formatDuration(startMin, endMin) {
+export function formatDuration(startMin, endMin) {
   const mins = endMin - startMin;
   if (mins >= 60) {
     const h = Math.floor(mins / 60);
@@ -154,7 +154,13 @@ function getMonday(date) {
   return d;
 }
 
-export default function ScheduleCalendarModal({ isOpen, onClose }) {
+export default function ScheduleCalendarModal({
+  isOpen,
+  onClose,
+  alarmEnabled = true,
+  onToggleAlarm,
+  onTestAlarm
+}) {
   const [now, setNow] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [viewMode, setViewMode] = useState(() => {
@@ -430,6 +436,52 @@ export default function ScheduleCalendarModal({ isOpen, onClose }) {
               Next: {nextUpEvent.title} ({formatTime(nextUpEvent.startMin)})
             </div>
           ) : null}
+
+          {/* Alarm Toggle & Test */}
+          {onToggleAlarm && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <button
+                type="button"
+                onClick={onToggleAlarm}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '8px',
+                  border: alarmEnabled
+                    ? '1px solid rgba(16, 185, 129, 0.5)'
+                    : '1px solid rgba(148, 163, 184, 0.3)',
+                  background: alarmEnabled
+                    ? 'rgba(16, 185, 129, 0.16)'
+                    : 'rgba(255, 255, 255, 0.04)',
+                  color: alarmEnabled ? '#6ee7b7' : '#94a3b8',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer'
+                }}
+                title="Toggle alarm chime when a scheduled event starts"
+              >
+                {alarmEnabled ? '🔔 Alarm: ON' : '🔕 Alarm: OFF'}
+              </button>
+              {alarmEnabled && onTestAlarm && (
+                <button
+                  type="button"
+                  onClick={onTestAlarm}
+                  style={{
+                    padding: '5px 8px',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(148, 163, 184, 0.25)',
+                    background: 'rgba(255,255,255,0.05)',
+                    color: '#cbd5e1',
+                    fontSize: '11.5px',
+                    fontWeight: '600',
+                    cursor: 'pointer'
+                  }}
+                  title="Play test alarm chime (also unlocks browser audio)"
+                >
+                  Test
+                </button>
+              )}
+            </div>
+          )}
 
           {/* View Switcher */}
           <div

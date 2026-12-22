@@ -14,7 +14,11 @@ import GrammarPractice from './components/GrammarPractice';
 import TranslationPractice from './components/TranslationPractice';
 import VerbTenses from './components/VerbTenses';
 import Logging from './components/Logging';
-import ScheduleCalendarModal from './components/ScheduleCalendarModal';
+import ScheduleCalendarModal, {
+  DAILY_EVENTS,
+  CATEGORY_META,
+  formatTime as formatScheduleTime
+} from './components/ScheduleCalendarModal';
 import './index.css';
 import { tryAutoSyncToDirectory } from './utils/backupStorage';
 import {
@@ -60,6 +64,110 @@ function App() {
 
   const [rawVocabData, setRawVocabData] = useState({ nouns: [], verbs: [], adjectives: [], connectors: [], reflexive: [] });
   const [showCalendar, setShowCalendar] = useState(false);
+  const [scheduleAlarmEnabled, setScheduleAlarmEnabled] = useState(() => {
+    try {
+      const saved = localStorage.getItem('b1_schedule_alarm_enabled');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [activeScheduleAlarm, setActiveScheduleAlarm] = useState(null);
+  const firedScheduleAlarmsRef = useRef(new Set());
+  const alarmAudioCtxRef = useRef(null);
+
+  const playScheduleChime = useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!alarmAudioCtxRef.current || alarmAudioCtxRef.current.state === 'closed') {
+        alarmAudioCtxRef.current = new AudioCtx();
+      }
+      const ctx = alarmAudioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      const now = ctx.currentTime;
+      const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
+      [0, 0.75].forEach(repeatOffset => {
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + repeatOffset + i * 0.14);
+          gain.gain.setValueAtTime(0.0001, now + repeatOffset + i * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + repeatOffset + i * 0.14 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + repeatOffset + i * 0.14 + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + repeatOffset + i * 0.14);
+          osc.stop(now + repeatOffset + i * 0.14 + 0.48);
+        });
+      });
+    } catch (e) {
+      console.warn('Could not play schedule alarm chime:', e);
+    }
+  }, []);
+
+  const handleToggleScheduleAlarm = useCallback(() => {
+    setScheduleAlarmEnabled(prev => {
+      const next = !prev;
+      try { localStorage.setItem('b1_schedule_alarm_enabled', String(next)); } catch {}
+      if (next) {
+        // Unlock audio context on user gesture & request optional Notification permission
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx && (!alarmAudioCtxRef.current || alarmAudioCtxRef.current.state === 'closed')) {
+            alarmAudioCtxRef.current = new AudioCtx();
+          }
+          if (alarmAudioCtxRef.current && alarmAudioCtxRef.current.state === 'suspended') {
+            alarmAudioCtxRef.current.resume().catch(() => {});
+          }
+        } catch {}
+        if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+          Notification.requestPermission().catch(() => {});
+        }
+      } else {
+        setActiveScheduleAlarm(null);
+      }
+      return next;
+    });
+  }, []);
+
+  // Check every 15s for the start of any scheduled event
+  useEffect(() => {
+    if (!scheduleAlarmEnabled) return;
+
+    const checkSchedule = () => {
+      const d = new Date();
+      const dateKey = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+      const nowMin = d.getHours() * 60 + d.getMinutes();
+
+      DAILY_EVENTS.forEach(ev => {
+        const startMinOfDay = ev.startMin % (24 * 60);
+        if (nowMin === startMinOfDay) {
+          const fireKey = `${dateKey}:${ev.id}`;
+          if (!firedScheduleAlarmsRef.current.has(fireKey)) {
+            firedScheduleAlarmsRef.current.add(fireKey);
+            setActiveScheduleAlarm(ev);
+            playScheduleChime();
+            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+              try {
+                const meta = CATEGORY_META[ev.category];
+                new Notification(`${meta ? meta.icon + ' ' : ''}Starting Now: ${ev.title}`, {
+                  body: `${formatScheduleTime(ev.startMin)} – ${formatScheduleTime(ev.endMin)}`
+                });
+              } catch {}
+            }
+          }
+        }
+      });
+    };
+
+    checkSchedule();
+    const id = setInterval(checkSchedule, 15000);
+    return () => clearInterval(id);
+  }, [scheduleAlarmEnabled, playScheduleChime]);
   const [customWords, setCustomWords] = useState(() => loadCustomWords());
   const customWordsRef = useRef(customWords);
   useEffect(() => {
@@ -2581,7 +2689,7 @@ function App() {
               }}
               title="Open Daily Schedule Calendar"
             >
-              📅 Calendar
+              📅 Calendar{scheduleAlarmEnabled ? ' 🔔' : ''}
             </button>
 
             <button
@@ -3356,7 +3464,101 @@ function App() {
         </>
       )}
     </div>
-    <ScheduleCalendarModal isOpen={showCalendar} onClose={() => setShowCalendar(false)} />
+    <ScheduleCalendarModal
+      isOpen={showCalendar}
+      onClose={() => setShowCalendar(false)}
+      alarmEnabled={scheduleAlarmEnabled}
+      onToggleAlarm={handleToggleScheduleAlarm}
+      onTestAlarm={() => {
+        playScheduleChime();
+        setActiveScheduleAlarm({
+          id: 'test-alarm',
+          title: 'Test Alarm — Next Event Starting',
+          startMin: 10 * 60,
+          endMin: 11 * 60,
+          category: 'active'
+        });
+      }}
+    />
+    {activeScheduleAlarm && (() => {
+      const meta = CATEGORY_META[activeScheduleAlarm.category] || CATEGORY_META.active;
+      return (
+        <div
+          style={{
+            position: 'fixed',
+            top: '18px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 11000,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            padding: '12px 16px',
+            borderRadius: '14px',
+            background: '#0f172a',
+            border: `2px solid ${meta.color}`,
+            boxShadow: `0 12px 36px rgba(0,0,0,0.6), 0 0 20px ${meta.bg}`,
+            color: '#f8fafc',
+            maxWidth: '92vw',
+            flexWrap: 'wrap'
+          }}
+        >
+          <span style={{ fontSize: '20px' }}>{meta.icon}</span>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '11px', fontWeight: '800', color: meta.color, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              🔔 Starting Now
+            </div>
+            <div style={{ fontSize: '14px', fontWeight: '800' }}>
+              {activeScheduleAlarm.title}
+            </div>
+            {activeScheduleAlarm.id !== 'test-alarm' && (
+              <div style={{ fontSize: '11.5px', color: '#cbd5e1' }}>
+                {formatScheduleTime(activeScheduleAlarm.startMin)} – {formatScheduleTime(activeScheduleAlarm.endMin)}
+              </div>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: '6px', marginLeft: '6px' }}>
+            {!showCalendar && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCalendar(true);
+                  setActiveScheduleAlarm(null);
+                }}
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(59, 130, 246, 0.5)',
+                  background: 'rgba(59, 130, 246, 0.2)',
+                  color: '#93c5fd',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer'
+                }}
+              >
+                📅 Calendar
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setActiveScheduleAlarm(null)}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: '1px solid rgba(148, 163, 184, 0.35)',
+                background: 'rgba(255,255,255,0.08)',
+                color: '#fff',
+                fontSize: '12px',
+                fontWeight: '700',
+                cursor: 'pointer'
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      );
+    })()}
     </>
   );
 }
