@@ -14,6 +14,7 @@ import GrammarPractice from './components/GrammarPractice';
 import TranslationPractice from './components/TranslationPractice';
 import VerbTenses from './components/VerbTenses';
 import Logging from './components/Logging';
+import ScheduleCalendarModal from './components/ScheduleCalendarModal';
 import './index.css';
 import { tryAutoSyncToDirectory } from './utils/backupStorage';
 import {
@@ -58,6 +59,7 @@ function App() {
   }, []);
 
   const [rawVocabData, setRawVocabData] = useState({ nouns: [], verbs: [], adjectives: [], connectors: [], reflexive: [] });
+  const [showCalendar, setShowCalendar] = useState(false);
   const [customWords, setCustomWords] = useState(() => loadCustomWords());
   const customWordsRef = useRef(customWords);
   useEffect(() => {
@@ -2484,6 +2486,7 @@ function App() {
 
 
   return (
+    <>
     <div className="app-container" style={!isMobileOrTablet && fontScale !== 1 ? { zoom: fontScale } : {}}>
       <header className="app-header">
         <div className="logo-section" style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
@@ -2558,6 +2561,29 @@ function App() {
 
           {/* Settings Toolbar */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', position: 'relative', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="sound-btn"
+              onClick={() => setShowCalendar(true)}
+              style={{
+                background: 'rgba(59, 130, 246, 0.16)',
+                border: '1px solid rgba(59, 130, 246, 0.45)',
+                color: '#93c5fd',
+                fontSize: '12.5px',
+                padding: '4px 12px',
+                height: '36px',
+                borderRadius: '12px',
+                fontWeight: '700',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                cursor: 'pointer'
+              }}
+              title="Open Daily Schedule Calendar"
+            >
+              📅 Calendar
+            </button>
+
             <button
               type="button"
               className="sound-btn"
@@ -3330,6 +3356,8 @@ function App() {
         </>
       )}
     </div>
+    <ScheduleCalendarModal isOpen={showCalendar} onClose={() => setShowCalendar(false)} />
+    </>
   );
 }
 
