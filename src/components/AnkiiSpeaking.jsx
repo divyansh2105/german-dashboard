@@ -2849,11 +2849,16 @@ export default function AnkiiSpeaking({
             {/* German Word Display with clickable audio and quick restore buttons */}
             <div style={{ textAlign: 'center', padding: '16px 0 8px 0' }}>
               <div style={{
-                fontSize: '32px',
+                fontSize: 'clamp(22px, 6.5vw, 32px)',
                 fontWeight: '800',
                 lineHeight: 1.3,
                 color: '#fff',
-                marginBottom: '10px'
+                marginBottom: '10px',
+                maxWidth: '100%',
+                overflowWrap: 'anywhere',
+                wordBreak: 'break-word',
+                padding: '0 4px',
+                boxSizing: 'border-box'
               }}>
                 {currentReviewCard.word}
               </div>
@@ -5244,12 +5249,17 @@ export default function AnkiiSpeaking({
           </div>
 
           <div style={{
-            fontSize: '38px',
+            fontSize: 'clamp(24px, 7vw, 38px)',
             fontWeight: '800',
             color: '#fff',
             letterSpacing: '-0.5px',
             lineHeight: 1.2,
-            marginBottom: currentCard.conjugation ? '8px' : '0'
+            marginBottom: currentCard.conjugation ? '8px' : '0',
+            maxWidth: '100%',
+            overflowWrap: 'anywhere',
+            wordBreak: 'break-word',
+            padding: '0 4px',
+            boxSizing: 'border-box'
           }}>
             {currentCard.word}
           </div>
