@@ -84,11 +84,14 @@ export default function AnkiiSpeaking({
     () => applyWordEditsToList(mergeCustomWordsIntoList(WORD_CHUNKS_DATA, customWords, 'chunks'), wordEdits),
     [customWords, wordEdits]
   );
+  const allTechTermsData = useMemo(() => {
+    return applyWordEditsToList(mergeCustomWordsIntoList(TECH_TERMS_DATA, customWords, 'tech'), wordEdits);
+  }, [customWords, wordEdits]);
+
   const editedTechTermsData = useMemo(() => {
-    const merged = applyWordEditsToList(mergeCustomWordsIntoList(TECH_TERMS_DATA, customWords, 'tech'), wordEdits);
-    if (deletedTechTermsSet.size === 0) return merged;
-    return merged.filter(item => !deletedTechTermsSet.has(getWordEditKey(item)));
-  }, [customWords, wordEdits, deletedTechTermsSet]);
+    if (deletedTechTermsSet.size === 0) return allTechTermsData;
+    return allTechTermsData.filter(item => !deletedTechTermsSet.has(getWordEditKey(item)));
+  }, [allTechTermsData, deletedTechTermsSet]);
   // Pre-session filter state
   const [priorityFilters, setPriorityFilters] = useState([1]); // Only High (1) by default
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -518,7 +521,7 @@ export default function AnkiiSpeaking({
         }
       }
     });
-    editedTechTermsData.forEach(item => {
+    allTechTermsData.forEach(item => {
       if (item && item.word) {
         const key = item.word.toLowerCase().trim();
         map.set(key, { ...item, category: 'tech', priority: 6 });
@@ -529,7 +532,7 @@ export default function AnkiiSpeaking({
       }
     });
     return map;
-  }, [vocabData, editedChunksData, editedTechTermsData]);
+  }, [vocabData, editedChunksData, allTechTermsData]);
 
   const getCardForWord = useCallback((wordEntry) => {
     if (!wordEntry) return null;

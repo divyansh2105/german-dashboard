@@ -20,6 +20,7 @@ import {
   loadWordEdits,
   saveWordEdits,
   getWordEditKey,
+  applyWordEditsToList,
   applyWordEditsToVocabData
 } from './utils/wordEdits';
 import {
@@ -27,9 +28,11 @@ import {
   saveCustomWords,
   normalizeCustomWord,
   mergeCustomWordsIntoVocabData,
+  mergeCustomWordsIntoList,
   loadDeletedTechTerms,
   saveDeletedTechTerms
 } from './utils/customWords';
+import { TECH_TERMS_DATA } from './data/techTermsData';
 import {
   loadSpeakingStatsHistory,
   saveSpeakingStatsHistory,
@@ -1238,17 +1241,108 @@ function App() {
     }
   }, [deletedWords, syncCode]);
 
+  // All Tech Terms (built-in + custom, with word edits applied) for cross-syncing deletions
+  const allTechTermsList = useMemo(() => {
+    return applyWordEditsToList(
+      mergeCustomWordsIntoList(TECH_TERMS_DATA, customWords, 'tech'),
+      wordEdits
+    );
+  }, [customWords, wordEdits]);
+
+  const findMatchingTechTermKeys = useCallback((word) => {
+    if (!word) return [];
+    const lower = String(word).toLowerCase().trim();
+    const keys = [];
+    allTechTermsList.forEach(item => {
+      const w = String(item.word || '').toLowerCase().trim();
+      const orig = String(item._originalWord || '').toLowerCase().trim();
+      if (w === lower || (orig && orig === lower)) {
+        const key = getWordEditKey(item);
+        if (key && !keys.includes(key)) keys.push(key);
+      }
+    });
+    return keys;
+  }, [allTechTermsList]);
+
+  // Retrospectively (and continuously) ensure any Tech Term deleted in Ankii Speaking
+  // (in either the 1st Deleted List or 2nd Archived Deleted List) is also removed from Tech Words WordList.
+  useEffect(() => {
+    if (allTechTermsList.length === 0) return;
+    const deletedSet = new Set();
+    (deletedWords || []).forEach(w => {
+      const s = typeof w === 'string' ? w : (w?.word || '');
+      if (s) deletedSet.add(s.toLowerCase().trim());
+    });
+    (archivedDeletedWords || []).forEach(w => {
+      const s = typeof w === 'string' ? w : (w?.word || '');
+      if (s) deletedSet.add(s.toLowerCase().trim());
+    });
+    if (deletedSet.size === 0) return;
+
+    const current = deletedTechTermsRef.current || [];
+    const currentSet = new Set(current);
+    const toAdd = [];
+
+    allTechTermsList.forEach(item => {
+      const w = String(item.word || '').toLowerCase().trim();
+      const orig = String(item._originalWord || '').toLowerCase().trim();
+      if (deletedSet.has(w) || (orig && deletedSet.has(orig))) {
+        const key = getWordEditKey(item);
+        if (key && !currentSet.has(key)) {
+          currentSet.add(key);
+          toAdd.push(key);
+        }
+      }
+    });
+
+    if (toAdd.length > 0) {
+      const nextList = [...current, ...toAdd];
+      setDeletedTechTerms(nextList);
+      saveDeletedTechTerms(nextList);
+      if (syncCode && syncCode.trim().length >= 3) {
+        syncDeletedTechTermsWithCloud(syncCode, nextList);
+      }
+    }
+  }, [deletedWords, archivedDeletedWords, allTechTermsList, syncCode]);
+
   const handleDeleteAnkiiWord = (word) => {
     if (!word) return;
     setDeletedWords(prev => {
       if (prev.some(w => w.toLowerCase() === word.toLowerCase())) return prev;
       return [...prev, word];
     });
+    const matchedKeys = findMatchingTechTermKeys(word);
+    if (matchedKeys.length > 0) {
+      const current = deletedTechTermsRef.current || [];
+      const currentSet = new Set(current);
+      const toAdd = matchedKeys.filter(k => !currentSet.has(k));
+      if (toAdd.length > 0) {
+        const nextList = [...current, ...toAdd];
+        setDeletedTechTerms(nextList);
+        saveDeletedTechTerms(nextList);
+        if (syncCode && syncCode.trim().length >= 3) {
+          syncDeletedTechTermsWithCloud(syncCode, nextList);
+        }
+      }
+    }
   };
 
   const handleRestoreAnkiiWord = (word) => {
     if (!word) return;
     setDeletedWords(prev => prev.filter(w => w.toLowerCase() !== word.toLowerCase()));
+    const matchedKeys = findMatchingTechTermKeys(word);
+    if (matchedKeys.length > 0) {
+      const matchedSet = new Set(matchedKeys);
+      const current = deletedTechTermsRef.current || [];
+      const nextList = current.filter(k => !matchedSet.has(k));
+      if (nextList.length !== current.length) {
+        setDeletedTechTerms(nextList);
+        saveDeletedTechTerms(nextList);
+        if (syncCode && syncCode.trim().length >= 3) {
+          syncDeletedTechTermsWithCloud(syncCode, nextList);
+        }
+      }
+    }
   };
 
   const handleArchiveAnkiiDeletedWord = (word) => {
