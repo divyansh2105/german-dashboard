@@ -257,10 +257,11 @@ Return ONLY valid JSON matching this exact shape:
   ]
 }`;
 
-      const { parsedJson } = await queryGemini({
+      const { parsedJson, text: rawText } = await queryGemini({
         apiKey,
         preferredModel: selectedModel,
         availableModels,
+        jsonMode: true,
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: 0.4,
@@ -268,7 +269,15 @@ Return ONLY valid JSON matching this exact shape:
         }
       });
 
-      const rawPrompts = Array.isArray(parsedJson?.prompts) ? parsedJson.prompts.slice(0, 4) : [];
+      let data = parsedJson;
+      if (!data && rawText) {
+        try {
+          const clean = rawText.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+          data = JSON.parse(clean);
+        } catch {}
+      }
+
+      const rawPrompts = Array.isArray(data?.prompts) ? data.prompts.slice(0, 4) : [];
       if (rawPrompts.length === 0) {
         throw new Error('Could not generate prompts. Please try again.');
       }
@@ -456,10 +465,11 @@ Return ONLY valid JSON:
   "required_repeats": 3
 }`;
 
-      const { parsedJson } = await queryGemini({
+      const { parsedJson, text: rawText } = await queryGemini({
         apiKey,
         preferredModel: selectedModel,
         availableModels,
+        jsonMode: true,
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: 0.25,
@@ -467,13 +477,21 @@ Return ONLY valid JSON:
         }
       });
 
+      let parsed = parsedJson;
+      if (!parsed && rawText) {
+        try {
+          const clean = rawText.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+          parsed = JSON.parse(clean);
+        } catch {}
+      }
+
       const validCats = new Set(['calque', 'word_order', 'agreement', 'negation', 'asr_artifact']);
-      const cat = validCats.has(parsedJson?.category) ? parsedJson.category : 'word_order';
+      const cat = validCats.has(parsed?.category) ? parsed.category : 'word_order';
       const repair = {
         category: cat,
-        excerpt: String(parsedJson?.excerpt || '').trim(),
-        correction_sentence: String(parsedJson?.correction_sentence || currentPrompt.target_frame).trim(),
-        explanation_short: String(parsedJson?.explanation_short || 'Say this clean phrasing out loud 3 times.').trim(),
+        excerpt: String(parsed?.excerpt || '').trim(),
+        correction_sentence: String(parsed?.correction_sentence || currentPrompt.target_frame).trim(),
+        explanation_short: String(parsed?.explanation_short || 'Say this clean phrasing out loud 3 times.').trim(),
         required_repeats: 3
       };
 
