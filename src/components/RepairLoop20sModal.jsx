@@ -141,7 +141,7 @@ export default function RepairLoop20sModal({
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  // 20s Prompt Countdown Timer
+  // 20s Prompt Countdown Timer (auto-stops recording at 0s)
   useEffect(() => {
     if (!timerRunning) {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -152,6 +152,16 @@ export default function RepairLoop20sModal({
         if (prev <= 1) {
           clearInterval(timerRef.current);
           setTimerRunning(false);
+          if (recTimerRef.current) {
+            clearInterval(recTimerRef.current);
+            recTimerRef.current = null;
+          }
+          try {
+            if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+              mediaRecorderRef.current.stop();
+            }
+          } catch {}
+          setIsRecording(false);
           return 0;
         }
         return prev - 1;
@@ -162,7 +172,7 @@ export default function RepairLoop20sModal({
     };
   }, [timerRunning]);
 
-  // Stitch-Back Countdown Timer
+  // Stitch-Back Countdown Timer (auto-stops recording at 0s)
   useEffect(() => {
     if (!stitchTimerRunning) return;
     const id = setInterval(() => {
@@ -170,6 +180,16 @@ export default function RepairLoop20sModal({
         if (prev <= 1) {
           clearInterval(id);
           setStitchTimerRunning(false);
+          if (recTimerRef.current) {
+            clearInterval(recTimerRef.current);
+            recTimerRef.current = null;
+          }
+          try {
+            if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+              mediaRecorderRef.current.stop();
+            }
+          } catch {}
+          setIsRecording(false);
           return 0;
         }
         return prev - 1;
