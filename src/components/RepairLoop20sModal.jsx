@@ -78,8 +78,8 @@ export default function RepairLoop20sModal({
   onOpenGroqKeyModal
 }) {
   const [sourceText, setSourceText] = useState(initialSourceText || '');
-  const [targetCefr, setTargetCefr] = useState('B2');
-  const [domain, setDomain] = useState('tech-interview');
+  const targetCefr = 'B2 (mid)';
+  const domain = 'tech-interview';
   const [session, setSession] = useState(null);
   const [savedSession, setSavedSession] = useState(null);
 
@@ -780,40 +780,6 @@ Return ONLY valid JSON:
                 <label style={{ fontSize: '13px', fontWeight: '800', color: '#e2e8f0' }}>
                   Source Answer ({sourceLabel})
                 </label>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  <select
-                    value={targetCefr}
-                    onChange={(e) => setTargetCefr(e.target.value)}
-                    style={{
-                      background: 'rgba(255,255,255,0.06)',
-                      color: '#fff',
-                      border: '1px solid rgba(148, 163, 184, 0.3)',
-                      borderRadius: '8px',
-                      padding: '4px 8px',
-                      fontSize: '12px',
-                      fontWeight: '700'
-                    }}
-                  >
-                    <option value="B1">Goal: B1</option>
-                    <option value="B2">Goal: B2</option>
-                  </select>
-                  <select
-                    value={domain}
-                    onChange={(e) => setDomain(e.target.value)}
-                    style={{
-                      background: 'rgba(255,255,255,0.06)',
-                      color: '#fff',
-                      border: '1px solid rgba(148, 163, 184, 0.3)',
-                      borderRadius: '8px',
-                      padding: '4px 8px',
-                      fontSize: '12px',
-                      fontWeight: '700'
-                    }}
-                  >
-                    <option value="tech-interview">Tech Interview</option>
-                    <option value="everyday">Everyday / Conversation</option>
-                  </select>
-                </div>
               </div>
 
               <textarea
@@ -940,37 +906,6 @@ Return ONLY valid JSON:
                       )}
                     </div>
                   </div>
-
-                  {/* 20s Timer Badge */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (timerRunning) setTimerRunning(false);
-                      else {
-                        if (timerSec === 0) setTimerSec(20);
-                        setTimerRunning(true);
-                      }
-                    }}
-                    style={{
-                      minWidth: '88px',
-                      padding: '8px 12px',
-                      borderRadius: '12px',
-                      border: `1.5px solid ${timerSec <= 5 ? '#ef4444' : timerRunning ? '#10b981' : 'rgba(148, 163, 184, 0.35)'}`,
-                      background: timerSec <= 5 ? 'rgba(239, 68, 68, 0.16)' : timerRunning ? 'rgba(16, 185, 129, 0.16)' : 'rgba(255,255,255,0.05)',
-                      color: timerSec <= 5 ? '#fca5a5' : timerRunning ? '#6ee7b7' : '#e2e8f0',
-                      fontSize: '20px',
-                      fontWeight: '800',
-                      fontVariantNumeric: 'tabular-nums',
-                      cursor: 'pointer',
-                      textAlign: 'center'
-                    }}
-                    title="Click to start/pause 20s timer"
-                  >
-                    {timerSec}s
-                    <div style={{ fontSize: '9.5px', fontWeight: '700', opacity: 0.85 }}>
-                      {timerRunning ? 'PAUSE' : '20S TIMER'}
-                    </div>
-                  </button>
                 </div>
 
                 {/* Collapsed Target Frame Rescue Hint */}
@@ -1060,8 +995,8 @@ Return ONLY valid JSON:
                         {isTranscribing
                           ? '⏳ Transcribing...'
                           : isRecording
-                            ? `⏹️ Stop (${recordingSec}s)`
-                            : '🎙️ Record 20s (Whisper)'}
+                            ? `⏹️ Stop (${timerSec}s left)`
+                            : '🎙️ Record (20s)'}
                       </button>
 
                       <button
