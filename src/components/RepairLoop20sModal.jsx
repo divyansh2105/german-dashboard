@@ -350,7 +350,7 @@ Return ONLY valid JSON matching this exact shape:
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      const mimeType = getSupportedAudioMimeType();
+      const { mimeType } = getSupportedAudioMimeType();
       const recorder = createVoiceMediaRecorder(stream, mimeType);
       mediaRecorderRef.current = recorder;
       chunksRef.current = [];
@@ -368,16 +368,15 @@ Return ONLY valid JSON matching this exact shape:
           streamRef.current = null;
         } catch {}
 
-        const blob = new Blob(chunksRef.current, { type: mimeType || 'audio/webm' });
-        if (blob.size < 300) return;
+        const audioBlob = new Blob(chunksRef.current, { type: mimeType || 'audio/webm' });
+        if (audioBlob.size < 300) return;
 
         setIsTranscribing(true);
         try {
           const result = await transcribeWithGroqWhisper({
-            blob,
+            audioBlob,
             apiKey: groqApiKey,
-            language: 'de',
-            durationSec
+            language: 'de'
           });
           const transcript = (result?.text || '').trim();
           const recEntry = {
@@ -416,7 +415,12 @@ Return ONLY valid JSON matching this exact shape:
         setRecordingSec(Math.round((Date.now() - recStartRef.current) / 1000));
       }, 500);
     } catch (err) {
-      setErrorMsg('Microphone permission denied. You can type your answer instead.');
+      const isPerm = err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError';
+      setErrorMsg(
+        isPerm
+          ? 'Microphone permission denied. Please allow microphone access in your browser settings.'
+          : `Could not start recording: ${err?.message || 'Unknown audio error'}`
+      );
     }
   };
 
