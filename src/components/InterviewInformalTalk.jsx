@@ -59,7 +59,8 @@ export default function InterviewInformalTalk({
   speakGermanText,
   groqApiKey,
   sttEngine = 'browser',
-  onOpenGroqKeyModal
+  onOpenGroqKeyModal,
+  onStartRepairLoop
 }) {
   const [practicedIds, setPracticedIds] = useState(() => {
     try {
@@ -1002,18 +1003,39 @@ Return JSON with this exact structure:
                       <span style={{ fontSize: '11.5px', fontWeight: '700', color: '#93c5fd', textTransform: 'uppercase' }}>
                         🗣️ Your Answer #{Math.floor(idx / 2) + 1}
                       </span>
-                      {evalRes && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          {evalRes.naturalnessLabel && (
-                            <span style={{ fontSize: '11px', fontWeight: '700', padding: '3px 8px', borderRadius: '999px', background: 'rgba(59, 130, 246, 0.2)', color: '#93c5fd' }}>
-                              {evalRes.naturalnessLabel}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        {onStartRepairLoop && turn.answerText && (
+                          <button
+                            type="button"
+                            onClick={() => onStartRepairLoop(turn.answerText, 'Interview Informal Talk')}
+                            style={{
+                              padding: '3px 9px',
+                              borderRadius: '8px',
+                              border: '1px solid rgba(59, 130, 246, 0.45)',
+                              background: 'rgba(59, 130, 246, 0.16)',
+                              color: '#93c5fd',
+                              fontSize: '11px',
+                              fontWeight: '700',
+                              cursor: 'pointer'
+                            }}
+                            title="Break this response into 4 × 20s repair prompts"
+                          >
+                            🔁 Drill in 20s Loop
+                          </button>
+                        )}
+                        {evalRes && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            {evalRes.naturalnessLabel && (
+                              <span style={{ fontSize: '11px', fontWeight: '700', padding: '3px 8px', borderRadius: '999px', background: 'rgba(59, 130, 246, 0.2)', color: '#93c5fd' }}>
+                                {evalRes.naturalnessLabel}
+                              </span>
+                            )}
+                            <span style={{ fontSize: '13px', fontWeight: '800', color: '#6ee7b7' }}>
+                              {evalRes.score}/10
                             </span>
-                          )}
-                          <span style={{ fontSize: '13px', fontWeight: '800', color: '#6ee7b7' }}>
-                            {evalRes.score}/10
-                          </span>
-                        </div>
-                      )}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     <div style={{ fontSize: '13.5px', color: '#fff', lineHeight: 1.5, padding: '8px 10px', borderRadius: '8px', background: 'rgba(255,255,255,0.04)' }}>

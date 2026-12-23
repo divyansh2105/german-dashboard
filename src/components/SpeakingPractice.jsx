@@ -11,6 +11,7 @@ import {
 } from '../utils/groqWhisper';
 import FluencyPractice from './FluencyPractice';
 import InterviewInformalTalk from './InterviewInformalTalk';
+import RepairLoop20sModal from './RepairLoop20sModal';
 import {
   useSpeakingTimerTools,
   TimerToolButtons,
@@ -201,6 +202,7 @@ export default function SpeakingPractice() {
   const [paragraphRecordings, setParagraphRecordings] = useState([]);
   const [activeStream, setActiveStream] = useState(null);
   const [evaluationStats, setEvaluationStats] = useState(null);
+  const [repairLoopState, setRepairLoopState] = useState({ isOpen: false, text: '', label: 'Speaking' });
 
   const chatEndRef = useRef(null);
   const chatInputRef = useRef(null);
@@ -1035,6 +1037,7 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
               setTempGroqKey(groqApiKey || '');
               setShowGroqKeyModal(true);
             }}
+            onStartRepairLoop={(text, label) => setRepairLoopState({ isOpen: true, text, label })}
           />
         )}
 
@@ -1053,6 +1056,7 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
               setTempGroqKey(groqApiKey || '');
               setShowGroqKeyModal(true);
             }}
+            onStartRepairLoop={(text, label) => setRepairLoopState({ isOpen: true, text, label })}
           />
         )}
 
@@ -1216,6 +1220,29 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
                             ))}
                           </div>
                         )}
+                      </div>
+                    )}
+
+                    {/* Drill this response in 20s Loop */}
+                    {isUser && msg.text && msg.text.trim() && (
+                      <div style={{ marginTop: '5px', display: 'flex', justifyContent: 'flex-end' }}>
+                        <button
+                          type="button"
+                          onClick={() => setRepairLoopState({ isOpen: true, text: msg.text.trim(), label: 'Conversation' })}
+                          style={{
+                            padding: '3px 9px',
+                            borderRadius: '8px',
+                            border: '1px solid rgba(59, 130, 246, 0.45)',
+                            background: 'rgba(59, 130, 246, 0.14)',
+                            color: '#93c5fd',
+                            fontSize: '11px',
+                            fontWeight: '700',
+                            cursor: 'pointer'
+                          }}
+                          title="Break this response into 4 × 20s repair prompts"
+                        >
+                          🔁 Drill in 20s Loop
+                        </button>
                       </div>
                     )}
                   </div>
@@ -1543,11 +1570,32 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
                         <span>📊</span>
                         <span>Speech &amp; Fluency Stats</span>
                       </div>
-                      {evaluationStats.hasAudio && (
-                        <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: '600' }}>
-                          🎙️ {formatRecordingDuration(evaluationStats.totalDurationSec)} recorded
-                        </span>
-                      )}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        {evaluationStats.hasAudio && (
+                          <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: '600' }}>
+                            🎙️ {formatRecordingDuration(evaluationStats.totalDurationSec)} recorded
+                          </span>
+                        )}
+                        {userInput.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => setRepairLoopState({ isOpen: true, text: userInput.trim(), label: 'Paragraph Evaluation' })}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '8px',
+                              border: '1px solid rgba(59, 130, 246, 0.45)',
+                              background: 'rgba(59, 130, 246, 0.16)',
+                              color: '#93c5fd',
+                              fontSize: '11px',
+                              fontWeight: '700',
+                              cursor: 'pointer'
+                            }}
+                            title="Break this response into 4 × 20s repair prompts"
+                          >
+                            🔁 Drill in 20s Loop
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {/* Metrics Grid */}
@@ -1892,6 +1940,22 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
           </div>
         </div>
       )}
+
+      <RepairLoop20sModal
+        isOpen={repairLoopState.isOpen}
+        onClose={() => setRepairLoopState(prev => ({ ...prev, isOpen: false }))}
+        initialSourceText={repairLoopState.text}
+        sourceLabel={repairLoopState.label}
+        apiKey={apiKey}
+        selectedModel={selectedModel}
+        availableModels={availableModels}
+        speakGermanText={speakGermanText}
+        groqApiKey={groqApiKey}
+        onOpenGroqKeyModal={() => {
+          setTempGroqKey(groqApiKey || '');
+          setShowGroqKeyModal(true);
+        }}
+      />
     </div>
   );
 }

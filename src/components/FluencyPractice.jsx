@@ -184,7 +184,8 @@ export default function FluencyPractice({
   speakGermanText,
   groqApiKey = '',
   sttEngine = 'browser',
-  onOpenGroqKeyModal
+  onOpenGroqKeyModal,
+  onStartRepairLoop
 }) {
   const [currentScenario, setCurrentScenario] = useState(() => {
     const saved = localStorage.getItem('b1_fluency_current_scenario');
@@ -1729,11 +1730,32 @@ Output raw JSON only.`;
                       <span>📊</span>
                       <span>Speech &amp; Fluency Stats</span>
                     </div>
-                    {fluencyStats.hasAudio && (
-                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: '600' }}>
-                        🎙️ {formatRecordingDuration(fluencyStats.totalDurationSec)} recorded
-                      </span>
-                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      {fluencyStats.hasAudio && (
+                        <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: '600' }}>
+                          🎙️ {formatRecordingDuration(fluencyStats.totalDurationSec)} recorded
+                        </span>
+                      )}
+                      {onStartRepairLoop && userTranslation.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => onStartRepairLoop(userTranslation.trim(), 'Fluency')}
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: '8px',
+                            border: '1px solid rgba(59, 130, 246, 0.45)',
+                            background: 'rgba(59, 130, 246, 0.16)',
+                            color: '#93c5fd',
+                            fontSize: '11px',
+                            fontWeight: '700',
+                            cursor: 'pointer'
+                          }}
+                          title="Break this response into 4 × 20s repair prompts"
+                        >
+                          🔁 Drill in 20s Loop
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: '8px' }}>
