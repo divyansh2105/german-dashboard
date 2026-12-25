@@ -763,5 +763,336 @@ export const INTERVIEW_INFORMAL_QUESTIONS = [
       "Bei Bedarf bin ich beim Startdatum auch flexibel."
     ],
     "starHooks": []
+  },
+  {
+    "id": "es_11",
+    "categoryId": "explain_simply",
+    "questionDe": "Wie würden Sie jemandem ohne Tech-Hintergrund den Unterschied zwischen Session-Login und JWT-Tokens erklären?",
+    "questionEn": "How would you explain to someone without a tech background the difference between session login and JWT tokens?",
+    "focusHint": "Use an analogy (coat-check ticket vs stamped wristband/passport) and keep sentences short.",
+    "starterChunks": [
+      "Der einfachste Vergleich ist …",
+      "Bei einer Session speichert der Server …, während …",
+      "Das hat den Vorteil, dass …"
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "es_12",
+    "categoryId": "explain_simply",
+    "questionDe": "Was ist Rate Limiting, und warum braucht eine öffentliche API das unbedingt?",
+    "questionEn": "What is rate limiting, and why does a public API definitely need it?",
+    "focusHint": "Explain both abuse protection and keeping the service fair and stable for everyone.",
+    "starterChunks": [
+      "Rate Limiting sorgt dafür, dass …",
+      "Ohne diese Grenze könnte …",
+      "So bleibt das System auch bei hoher Last stabil."
+    ],
+    "starHooks": [
+      "MogoTrade: 6x active user scale & API stability"
+    ]
+  },
+  {
+    "id": "es_13",
+    "categoryId": "explain_simply",
+    "questionDe": "Wie funktionieren Feature Flags, und warum machen sie Releases entspannter?",
+    "questionEn": "How do feature flags work, and why do they make releases less stressful?",
+    "focusHint": "Describe a light switch you can flip without redeploying, plus fast rollback.",
+    "starterChunks": [
+      "Stellen Sie sich ein Feature Flag wie einen Schalter vor.",
+      "Damit können wir eine Funktion schrittweise ausrollen.",
+      "Falls etwas schiefgeht, schalten wir sie sofort wieder ab."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "es_14",
+    "categoryId": "explain_simply",
+    "questionDe": "Was ist der Unterschied zwischen Logs, Metriken und Tracing – und wofür braucht man alle drei?",
+    "questionEn": "What is the difference between logs, metrics, and tracing – and why do you need all three?",
+    "focusHint": "One short line each: metrics show something is wrong, logs show details, traces show where.",
+    "starterChunks": [
+      "Metriken zeigen uns zuerst, dass …",
+      "In den Logs sehen wir dann genau, was passiert ist.",
+      "Mit Tracing können wir nachvollziehen, wo die Anfrage langsam wird."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "es_15",
+    "categoryId": "explain_simply",
+    "questionDe": "Wie würden Sie horizontale und vertikale Skalierung einfach erklären – mit einem Beispiel?",
+    "questionEn": "How would you simply explain horizontal and vertical scaling – with an example?",
+    "focusHint": "One bigger server vs. multiple smaller servers, plus why horizontal scales better.",
+    "starterChunks": [
+      "Bei vertikaler Skalierung macht man … größer.",
+      "Bei horizontaler Skalierung fügt man einfach … hinzu.",
+      "Deshalb skalieren wir in der Praxis meistens …"
+    ],
+    "starHooks": [
+      "MogoTrade: 6x active user scale via Lambda + SQS"
+    ]
+  },
+  {
+    "id": "hyp_11",
+    "categoryId": "hypothetical",
+    "questionDe": "Ein Deployment am Freitagnachmittag schlägt in Production fehl: Würden Sie sofort einen Rollback machen oder schnell einen Hotfix bauen?",
+    "questionEn": "A deployment on Friday afternoon fails in production: would you roll back immediately or quickly build a hotfix?",
+    "focusHint": "Use würde / wäre: stabilize users first, then debug calmly.",
+    "starterChunks": [
+      "In so einem Fall würde ich zuerst …",
+      "Ein Hotfix unter Zeitdruck wäre mir zu riskant, weil …",
+      "Danach würde ich den Fehler in Ruhe analysieren."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "hyp_12",
+    "categoryId": "hypothetical",
+    "questionDe": "Zwei Kollegen sind sich in einem Meeting bei einer Architektur-Entscheidung überhaupt nicht einig. Wie würden Sie helfen, das aufzulösen?",
+    "questionEn": "Two colleagues strongly disagree on an architecture decision in a meeting. How would you help resolve it?",
+    "focusHint": "Focus on neutral criteria, trade-offs, and suggesting a small PoC or timeboxed test.",
+    "starterChunks": [
+      "Ich würde erst einmal beide Perspektiven kurz zusammenfassen.",
+      "Statt über Meinungen zu diskutieren, sollten wir …",
+      "Zur Not könnten wir einen kleinen PoC bauen."
+    ],
+    "starHooks": [
+      "Upland: SNS/SQS PoC to prove approach with real load"
+    ]
+  },
+  {
+    "id": "hyp_13",
+    "categoryId": "hypothetical",
+    "questionDe": "Was würden Sie tun, wenn eine wichtige Open-Source-Bibliothek in Ihrem Projekt plötzlich nicht mehr gepflegt wird?",
+    "questionEn": "What would you do if an important open-source library in your project suddenly stopped being maintained?",
+    "focusHint": "Check security risk first, plan an abstraction/replacement, avoid panic rewrites.",
+    "starterChunks": [
+      "Zuerst würde ich prüfen, wie kritisch das Risiko wirklich ist.",
+      "Kurzfristig könnten wir …, mittelfristig würde ich …",
+      "Wichtig wäre, die Schnittstelle sauber zu kapseln."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "hyp_14",
+    "categoryId": "hypothetical",
+    "questionDe": "Sie entdecken beim Lesen von Code zufällig eine Sicherheitslücke, die gar nicht zu Ihrem Ticket gehört. Wie reagieren Sie?",
+    "questionEn": "While reading code you accidentally notice a security vulnerability that isn't part of your ticket. How do you react?",
+    "focusHint": "Flag immediately, assess severity, coordinate with the team/owner before changing things.",
+    "starterChunks": [
+      "Ich würde das auf keinen Fall ignorieren.",
+      "Zuerst würde ich kurz einschätzen, wie akut das Problem ist.",
+      "Dann würde ich sofort dem Team Bescheid geben und ein Ticket anlegen."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "hyp_15",
+    "categoryId": "hypothetical",
+    "questionDe": "Ihr Feature läuft lokal und im Staging perfekt, aber in Production verhält es sich anders. Wie gehen Sie systematisch vor?",
+    "questionEn": "Your feature works perfectly locally and in staging, but behaves differently in production. How do you proceed systematically?",
+    "focusHint": "Compare config/env vars, data volume, logs, and recent changes.",
+    "starterChunks": [
+      "Zuerst würde ich prüfen, was zwischen Staging und Production anders ist.",
+      "Oft liegt es an Umgebungsvariablen, Datenmengen oder …",
+      "Parallel würde ich in den Logs und Metriken nach Auffälligkeiten suchen."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "op_11",
+    "categoryId": "opinion_tradeoff",
+    "questionDe": "Selbst bauen oder einen bestehenden Service einkaufen (Build vs. Buy) – wie treffen Sie diese Entscheidung?",
+    "questionEn": "Build it yourself or buy an existing service (Build vs. Buy) – how do you make that decision?",
+    "focusHint": "Contrast core business logic vs. commodity problems (auth, payments, email) using einerseits … andererseits.",
+    "starterChunks": [
+      "Wenn es nicht unser Kerngeschäft ist, würde ich eher …",
+      "Einerseits spart ein fertiger Dienst viel Zeit, andererseits …",
+      "Am Ende schaue ich auf Wartungsaufwand und Kosten."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "op_12",
+    "categoryId": "opinion_tradeoff",
+    "questionDe": "Relationale Datenbank (SQL) oder NoSQL – wonach entscheiden Sie sich am Anfang eines Projekts?",
+    "questionEn": "Relational database (SQL) or NoSQL – how do you decide at the start of a project?",
+    "focusHint": "Mention structured relations/transactions vs. flexible schema/scale.",
+    "starterChunks": [
+      "In den meisten Fällen starte ich lieber mit SQL, weil …",
+      "NoSQL ergibt für mich erst Sinn, wenn …",
+      "Wichtig ist vor allem, wie die Daten später abgefragt werden."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "op_13",
+    "categoryId": "opinion_tradeoff",
+    "questionDe": "Pair Programming oder alleine konzentriert arbeiten – was funktioniert für Sie besser?",
+    "questionEn": "Pair programming or focused solo work – what works better for you?",
+    "focusHint": "Give a balanced answer: solo for deep implementation, pairing for tricky bugs or onboarding.",
+    "starterChunks": [
+      "Ich mag eine Mischung aus beidem.",
+      "Für komplexe Probleme oder Onboarding ist Pair Programming super, weil …",
+      "Für Standard-Tasks arbeite ich aber lieber erst allein."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "op_14",
+    "categoryId": "opinion_tradeoff",
+    "questionDe": "Viele kleine Pull Requests oder ein großer Feature-PR – was bevorzugen Sie im Alltag?",
+    "questionEn": "Many small pull requests or one large feature PR – what do you prefer day-to-day?",
+    "focusHint": "Explain why small PRs get faster, better reviews and lower merge-conflict risk.",
+    "starterChunks": [
+      "Ich bin ein großer Fan von kleinen Pull Requests.",
+      "So können Kollegen den Code schneller und gründlicher prüfen.",
+      "Außerdem verringert das das Risiko von großen Konflikten."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "op_15",
+    "categoryId": "opinion_tradeoff",
+    "questionDe": "Sollte man laufend nebenbei refaktorieren oder eigene Tech-Debt-Sprints einplanen?",
+    "questionEn": "Should you refactor continuously as you go or schedule dedicated tech-debt sprints?",
+    "focusHint": "Boy-scout rule for small cleanups, planned tickets for bigger architectural fixes.",
+    "starterChunks": [
+      "Kleine Verbesserungen mache ich am liebsten direkt nebenbei.",
+      "Bei größeren Umbauten brauchen wir aber bewusst eingeplante Zeit.",
+      "Sonst bleiben die wichtigen Refactorings immer liegen."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "mot_11",
+    "categoryId": "motivation_fit",
+    "questionDe": "Können Sie von einem technischen Fehler erzählen, der Ihre Arbeitsweise wirklich verändert hat?",
+    "questionEn": "Can you tell us about a technical mistake that really changed how you work?",
+    "focusHint": "Own the mistake briefly in Perfekt, then focus on the concrete habit you built afterward.",
+    "starterChunks": [
+      "Früher habe ich einmal …, und dabei gelernt, dass …",
+      "Seitdem mache ich immer zuerst …, bevor ich …",
+      "Das hat mir schon mehrfach viel Zeit gespart."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "mot_12",
+    "categoryId": "motivation_fit",
+    "questionDe": "Wie geben und empfangen Sie ehrliches Feedback im Entwicklerteam?",
+    "questionEn": "How do you give and receive honest feedback in a development team?",
+    "focusHint": "Keep it factual, respectful, and focused on the code/solution rather than the person.",
+    "starterChunks": [
+      "Mir ist wichtig, dass Feedback konkret und sachlich bleibt.",
+      "Es geht immer um den Code oder die Lösung, nie um die Person.",
+      "Wenn ich selbst Feedback bekomme, frage ich gern kurz nach, um es richtig zu verstehen."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "mot_13",
+    "categoryId": "motivation_fit",
+    "questionDe": "In welcher Teamkultur können Sie persönlich am besten arbeiten?",
+    "questionEn": "In what kind of team culture do you personally do your best work?",
+    "focusHint": "Name 2–3 concrete traits (open questions, ownership, pragmatic decisions) with a short why.",
+    "starterChunks": [
+      "Am besten arbeite ich in einem Team, in dem …",
+      "Mir gefällt es, wenn man offen Fragen stellen darf.",
+      "Außerdem schätze ich es, wenn wir pragmatisch entscheiden und Verantwortung übernehmen."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "mot_14",
+    "categoryId": "motivation_fit",
+    "questionDe": "Wie bleiben Sie technisch auf dem Laufenden, ohne sich von den ganzen neuen Tools erschlagen zu fühlen?",
+    "questionEn": "How do you stay technically up-to-date without feeling overwhelmed by all the new tools?",
+    "focusHint": "Show selective curiosity: learn deeply when a real problem needs it.",
+    "starterChunks": [
+      "Ich probiere nicht jeden Hype sofort aus.",
+      "Stattdessen schaue ich mir neue Tools gezielt an, wenn wir ein konkretes Problem haben.",
+      "So lerne ich nachhaltiger und mit echtem Bezug zur Praxis."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "mot_15",
+    "categoryId": "motivation_fit",
+    "questionDe": "Auf welches Projekt oder welchen Erfolg sind Sie bis jetzt am meisten stolz?",
+    "questionEn": "Which project or achievement are you most proud of so far?",
+    "focusHint": "Lead with the impact/number, then briefly describe your personal contribution.",
+    "starterChunks": [
+      "Besonders stolz bin ich auf …, weil …",
+      "Meine Aufgabe war dabei vor allem, …",
+      "Am Ende hat das konkret dazu geführt, dass …"
+    ],
+    "starHooks": [
+      "P&G AskArchie: AI/Vision automation",
+      "MogoTrade: 6x active user scale & Redlock"
+    ]
+  },
+  {
+    "id": "wu_11",
+    "categoryId": "warmup_reverse",
+    "questionDe": "Fragen Sie den Interviewer: Wie läuft die Zusammenarbeit zwischen Engineering, Produkt und Design bei Ihnen ab?",
+    "questionEn": "Ask the interviewer: How does collaboration between engineering, product, and design work at your company?",
+    "focusHint": "Ask warmly and naturally — show you care about product context, not just tickets.",
+    "starterChunks": [
+      "Wie eng arbeitet das Entwicklerteam im Alltag mit Produkt und Design zusammen?",
+      "Sind Entwickler schon früh in die Planung eingebunden?",
+      "Ich arbeite gern nah am Produkt, deshalb interessiert mich das sehr."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "wu_12",
+    "categoryId": "warmup_reverse",
+    "questionDe": "Fragen Sie den Interviewer: Woran würden Sie nach den ersten sechs Monaten merken, dass die Person in dieser Rolle wirklich erfolgreich ist?",
+    "questionEn": "Ask the interviewer: How would you tell after the first six months that the person in this role is truly successful?",
+    "focusHint": "Classic high-signal reverse question that shows ownership and clarity.",
+    "starterChunks": [
+      "Woran würden Sie nach den ersten sechs Monaten merken, dass ich hier einen guten Job mache?",
+      "Gibt es konkrete Ziele oder Themen, die am Anfang besonders wichtig sind?"
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "wu_13",
+    "categoryId": "warmup_reverse",
+    "questionDe": "Fragen Sie den Interviewer: Wie gehen Sie im Team mit Incidents, Bereitschaft oder Post-Mortems um?",
+    "questionEn": "Ask the interviewer: How does the team handle incidents, on-call, or post-mortems?",
+    "focusHint": "Keep the tone curious and constructive, not anxious.",
+    "starterChunks": [
+      "Wie sind Incidents und Bereitschaftsdienst bei Ihnen organisiert?",
+      "Machen Sie nach größeren Störungen gemeinsame Post-Mortems, um daraus zu lernen?"
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "wu_14",
+    "categoryId": "warmup_reverse",
+    "questionDe": "Fragen Sie den Interviewer: Was gefällt Ihnen persönlich am meisten an der Arbeit in diesem Team?",
+    "questionEn": "Ask the interviewer: What do you personally enjoy most about working on this team?",
+    "focusHint": "Short, genuine, great way to end an interview on a warm human note.",
+    "starterChunks": [
+      "Eine letzte Frage noch an Sie persönlich: Was gefällt Ihnen hier im Team am besten?",
+      "Was hat Sie selbst dazu gebracht, hier zu bleiben?"
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "wu_15",
+    "categoryId": "warmup_reverse",
+    "questionDe": "Lockerer Einstieg: Wie schalten Sie nach einem intensiven Tag vor dem Bildschirm am liebsten ab?",
+    "questionEn": "Casual warm-up: How do you like to switch off after an intense day in front of the screen?",
+    "focusHint": "Keep it friendly, brief, and natural (2–3 sentences).",
+    "starterChunks": [
+      "Nach der Arbeit versuche ich meistens, erst einmal kurz rauszugehen.",
+      "Ich mache gern Sport oder koche einfach in Ruhe etwas.",
+      "So bekomme ich den Kopf schnell wieder frei."
+    ],
+    "starHooks": []
   }
 ];
