@@ -2028,8 +2028,9 @@ export default function AnkiiSpeaking({
 
     const startRecognition = () => {
       if (isStoppingManuallyRef.current || !isMountedRef.current) return;
-      // If TTS is currently speaking, wait; resumeRecognitionAfterTts will fire once speech finishes
-      if (isSpeakingRef.current) return;
+      const isContinuousReview = isReviewActiveRef.current && reviewContinuousMicRef.current;
+      // If TTS is currently speaking (outside Review Always-On Mic), wait for resumeRecognitionAfterTts
+      if (isSpeakingRef.current && !isContinuousReview) return;
 
       let recognition = null;
       try {
@@ -2108,10 +2109,12 @@ export default function AnkiiSpeaking({
           }
           if (event.error === 'audio-capture' || event.error === 'network' || event.error === 'aborted') {
             if (isMountedRef.current) setVoiceStatus('restarting');
-            if (!isStoppingManuallyRef.current && isMountedRef.current && isVoiceActiveRef.current && !isSpeakingRef.current) {
+            const canRestart = !isSpeakingRef.current || (isReviewActiveRef.current && reviewContinuousMicRef.current);
+            if (!isStoppingManuallyRef.current && isMountedRef.current && isVoiceActiveRef.current && canRestart) {
               if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
               restartTimeoutRef.current = setTimeout(() => {
-                if (!isStoppingManuallyRef.current && isMountedRef.current && isVoiceActiveRef.current && !isSpeakingRef.current) {
+                const stillCanRestart = !isSpeakingRef.current || (isReviewActiveRef.current && reviewContinuousMicRef.current);
+                if (!isStoppingManuallyRef.current && isMountedRef.current && isVoiceActiveRef.current && stillCanRestart) {
                   startRecognition();
                 }
               }, 500);
@@ -2123,14 +2126,16 @@ export default function AnkiiSpeaking({
           if (recognitionRef.current !== recognition) return;
           recognitionRef.current = null;
           if (isStoppingManuallyRef.current || !isMountedRef.current) return;
-          // If TTS is speaking, do not restart yet; resumeRecognitionAfterTts will restart it when TTS finishes
-          if (isSpeakingRef.current) return;
+          const isContinuousReview = isReviewActiveRef.current && reviewContinuousMicRef.current;
+          // If TTS is speaking (outside Review Always-On Mic), wait for resumeRecognitionAfterTts
+          if (isSpeakingRef.current && !isContinuousReview) return;
 
           if (isMountedRef.current) setVoiceStatus('restarting');
           // Restart recognition after 300ms buffer so iOS WebKit can cycle its audio session cleanly
           if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
           restartTimeoutRef.current = setTimeout(() => {
-            if (!isStoppingManuallyRef.current && isMountedRef.current && isVoiceActiveRef.current && !isSpeakingRef.current) {
+            const stillCanRestart = !isSpeakingRef.current || (isReviewActiveRef.current && reviewContinuousMicRef.current);
+            if (!isStoppingManuallyRef.current && isMountedRef.current && isVoiceActiveRef.current && stillCanRestart) {
               startRecognition();
             }
           }, 300);
@@ -2143,7 +2148,8 @@ export default function AnkiiSpeaking({
         if (isMountedRef.current) setVoiceStatus('restarting');
         if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
         restartTimeoutRef.current = setTimeout(() => {
-          if (!isStoppingManuallyRef.current && isMountedRef.current && isVoiceActiveRef.current && !isSpeakingRef.current) {
+          const stillCanRestart = !isSpeakingRef.current || (isReviewActiveRef.current && reviewContinuousMicRef.current);
+          if (!isStoppingManuallyRef.current && isMountedRef.current && isVoiceActiveRef.current && stillCanRestart) {
             startRecognition();
           }
         }, 600);
