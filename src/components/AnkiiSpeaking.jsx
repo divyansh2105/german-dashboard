@@ -219,9 +219,23 @@ export default function AnkiiSpeaking({
   const [deletedModalTab, setDeletedModalTab] = useState('review'); // 'review' | 'archived'
   const [showDeletedStatsModal, setShowDeletedStatsModal] = useState(false);
 
-  // Review List (Deleted Words in Order) state & refs
+  // Review List (Deleted Words / Favorites in Order) state & refs
   const [isReviewActive, setIsReviewActive] = useState(false);
   const isReviewActiveRef = useRef(false);
+  const [reviewMode, setReviewMode] = useState('deleted'); // 'deleted' | 'favorites'
+  const reviewModeRef = useRef('deleted');
+  const [savedFavReviewIndex, setSavedFavReviewIndex] = useState(() => {
+    try {
+      const idx = localStorage.getItem('b1_anki_fav_review_last_index');
+      if (idx !== null) {
+        const parsed = parseInt(idx, 10);
+        return isNaN(parsed) ? 0 : parsed;
+      }
+      return 0;
+    } catch {
+      return 0;
+    }
+  });
   const [reviewList, setReviewList] = useState([]);
   const reviewListRef = useRef([]);
   const [reviewIndex, setReviewIndex] = useState(0);
@@ -1454,16 +1468,27 @@ export default function AnkiiSpeaking({
     const card = currentList[idx];
     setReviewIndex(idx);
     reviewIndexRef.current = idx;
-    setSavedReviewIndex(idx);
-    try {
-      localStorage.setItem('b1_anki_review_last_index', String(idx));
-      localStorage.setItem('b1_anki_review_last_updated', String(Date.now()));
-      if (card && card.word) {
-        localStorage.setItem('b1_anki_review_last_word', card.word);
+    if (reviewModeRef.current === 'favorites') {
+      setSavedFavReviewIndex(idx);
+      try {
+        localStorage.setItem('b1_anki_fav_review_last_index', String(idx));
+        localStorage.setItem('b1_anki_fav_review_last_updated', String(Date.now()));
+        if (card && card.word) {
+          localStorage.setItem('b1_anki_fav_review_last_word', card.word);
+        }
+      } catch (e) {}
+    } else {
+      setSavedReviewIndex(idx);
+      try {
+        localStorage.setItem('b1_anki_review_last_index', String(idx));
+        localStorage.setItem('b1_anki_review_last_updated', String(Date.now()));
+        if (card && card.word) {
+          localStorage.setItem('b1_anki_review_last_word', card.word);
+        }
+      } catch (e) {}
+      if (onUpdateReviewPosition) {
+        onUpdateReviewPosition(idx, card?.word);
       }
-    } catch (e) {}
-    if (onUpdateReviewPosition) {
-      onUpdateReviewPosition(idx, card?.word);
     }
     setReviewPhase('speaking_de');
     setReviewCountdown(0);
@@ -1643,9 +1668,122 @@ export default function AnkiiSpeaking({
     }, 600);
   }, [onArchiveDeletedWord, clearReviewTimers, playReviewCard, onUpdateReviewPosition]);
 
+  // Remove current word from Favorites during Favorites Review
+  const handleReviewRemoveFavorite = useCallback(() => {
+    const currentList = reviewListRef.current;
+    const idx = reviewIndexRef.current;
+    if (!currentList || idx >= currentList.length) return;
+
+    const card = currentList[idx];
+    const wordStr = card.word;
+
+    if (onToggleMyList) {
+      onToggleMyList(card);
+    }
+
+    clearReviewTimers();
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+    setReviewToast(`⭐ Removed "${wordStr}" from Favorites`);
+    setTimeout(() => setReviewToast(null), 3000);
+
+    const nextList = currentList.filter((_, i) => i !== idx);
+    setReviewList(nextList);
+    reviewListRef.current = nextList;
+
+    if (nextList.length === 0) {
+      setReviewPhase('finished');
+      return;
+    }
+
+    const nextIdx = Math.min(idx, nextList.length - 1);
+    setReviewIndex(nextIdx);
+    reviewIndexRef.current = nextIdx;
+    setSavedFavReviewIndex(nextIdx);
+    try {
+      localStorage.setItem('b1_anki_fav_review_last_index', String(nextIdx));
+      localStorage.setItem('b1_anki_fav_review_last_updated', String(Date.now()));
+      if (nextList[nextIdx] && nextList[nextIdx].word) {
+        localStorage.setItem('b1_anki_fav_review_last_word', nextList[nextIdx].word);
+      }
+    } catch (e) {}
+
+    reviewTimerRef.current = setTimeout(() => {
+      playReviewCard(nextIdx, nextList);
+    }, 600);
+  }, [onToggleMyList, clearReviewTimers, playReviewCard]);
+
+  // Start Favorites Review session (resumes from last reviewed position unless override provided)
+  const handleStartFavoritesReview = useCallback((startIndexOverride) => {
+    if (!myList || myList.length === 0) return;
+
+    const cards = myList.map(item => {
+      const matched = getCardForWord(item);
+      return matched ? { ...item, ...matched } : item;
+    }).filter(Boolean);
+    if (cards.length === 0) return;
+
+    let startingIdx = 0;
+    if (typeof startIndexOverride === 'number' && startIndexOverride >= 0 && startIndexOverride < cards.length) {
+      startingIdx = startIndexOverride;
+    } else {
+      try {
+        const savedWord = localStorage.getItem('b1_anki_fav_review_last_word');
+        const savedIndexRaw = localStorage.getItem('b1_anki_fav_review_last_index');
+        if (savedWord) {
+          const foundIdx = cards.findIndex(c => c.word.toLowerCase() === savedWord.toLowerCase());
+          if (foundIdx !== -1) {
+            startingIdx = foundIdx;
+          } else if (savedIndexRaw !== null) {
+            const parsed = parseInt(savedIndexRaw, 10);
+            if (!isNaN(parsed) && parsed >= 0) {
+              startingIdx = Math.min(parsed, cards.length - 1);
+            }
+          }
+        } else if (savedIndexRaw !== null) {
+          const parsed = parseInt(savedIndexRaw, 10);
+          if (!isNaN(parsed) && parsed >= 0) {
+            startingIdx = Math.min(parsed, cards.length - 1);
+          }
+        }
+      } catch (e) {}
+    }
+
+    clearAdvanceTimers();
+    clearReviewTimers();
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+    setReviewMode('favorites');
+    reviewModeRef.current = 'favorites';
+    setReviewList(cards);
+    reviewListRef.current = cards;
+    setReviewIndex(startingIdx);
+    reviewIndexRef.current = startingIdx;
+    setSavedFavReviewIndex(startingIdx);
+    setIsReviewPaused(false);
+    isReviewPausedRef.current = false;
+    setIsReviewActive(true);
+    isReviewActiveRef.current = true;
+    setReviewToast(null);
+
+    if (SpeechRecognition && !isVoiceActive) {
+      setIsVoiceActive(true);
+    }
+    if (isKeepAwake) {
+      wakeLockManager.enable().catch(() => {});
+    }
+
+    setTimeout(() => {
+      playReviewCard(startingIdx, cards);
+    }, 250);
+  }, [myList, getCardForWord, clearReviewTimers, isVoiceActive, isKeepAwake, playReviewCard]);
+
   // Start Review List session (resumes from last reviewed position unless override provided)
   const handleStartReviewList = useCallback((startIndexOverride) => {
     if (!deletedWords || deletedWords.length === 0) return;
+
+    setReviewMode('deleted');
+    reviewModeRef.current = 'deleted';
 
     // In order: earliest inserted first (deletedWords[0] is earliest)
     const cards = deletedWords.map(w => getCardForWord(w)).filter(Boolean);
@@ -1751,6 +1889,18 @@ export default function AnkiiSpeaking({
   }, [clearReviewTimers, playReviewCard]);
 
   const persistReviewPosition = useCallback((idx, wordOverride) => {
+    if (reviewModeRef.current === 'favorites') {
+      const word = wordOverride || reviewListRef.current[idx]?.word || myList[idx]?.word || '';
+      setSavedFavReviewIndex(idx);
+      try {
+        localStorage.setItem('b1_anki_fav_review_last_index', String(idx));
+        localStorage.setItem('b1_anki_fav_review_last_updated', String(Date.now()));
+        if (word) {
+          localStorage.setItem('b1_anki_fav_review_last_word', word);
+        }
+      } catch (e) {}
+      return;
+    }
     const rawDeleted = deletedWords[idx];
     const fallbackWord = typeof rawDeleted === 'string' ? rawDeleted : rawDeleted?.word;
     const word = wordOverride || reviewListRef.current[idx]?.word || fallbackWord || '';
@@ -1765,7 +1915,7 @@ export default function AnkiiSpeaking({
     if (onUpdateReviewPosition) {
       onUpdateReviewPosition(idx, word);
     }
-  }, [deletedWords, onUpdateReviewPosition]);
+  }, [deletedWords, myList, onUpdateReviewPosition]);
 
   const handleManualSetReviewCounter = useCallback((rawValue, { startAfterSet = false } = {}) => {
     const activeLen = isReviewActiveRef.current ? reviewListRef.current.length : deletedWords.length;
@@ -1887,17 +2037,24 @@ export default function AnkiiSpeaking({
       };
 
       if (/\b(restore|restored|restoring|wiederherstellen)\b/i.test(text) && !isEchoDuringTts(/\b(restore|restored|restoring|wiederherstellen)\b/i)) {
-        lastExecutedCommandTimeRef.current = Date.now();
-        triggerVoiceFeedback('Restore [↩️]');
-        handleReviewRestoreCurrent();
-        recycleReviewMic();
-        return true;
+        if (reviewModeRef.current === 'deleted') {
+          lastExecutedCommandTimeRef.current = Date.now();
+          triggerVoiceFeedback('Restore [↩️]');
+          handleReviewRestoreCurrent();
+          recycleReviewMic();
+          return true;
+        }
       }
-      if (/\b(delete|deleted|deleting|delite|delight|the lead|dilit|remove|removed|archive|archived|discard|trash|löschen|lösch|entfernen)\b/i.test(text) && !isEchoDuringTts(/\b(delete|deleted|deleting|remove|removed|archive|archived|discard|trash)\b/i)) {
+      if (/\b(delete|deleted|deleting|delite|delight|the lead|dilit|remove|removed|unfavorite|archive|archived|discard|trash|löschen|lösch|entfernen)\b/i.test(text) && !isEchoDuringTts(/\b(delete|deleted|deleting|remove|removed|archive|archived|discard|trash)\b/i)) {
         if (timeSinceLastCommand < 800) return false;
         lastExecutedCommandTimeRef.current = Date.now();
-        triggerVoiceFeedback('Delete → 2nd List [🗑️]');
-        handleReviewArchiveCurrent();
+        if (reviewModeRef.current === 'favorites') {
+          triggerVoiceFeedback('Removed from Favorites [⭐]');
+          handleReviewRemoveFavorite();
+        } else {
+          triggerVoiceFeedback('Delete → 2nd List [🗑️]');
+          handleReviewArchiveCurrent();
+        }
         recycleReviewMic();
         return true;
       }
@@ -2002,7 +2159,7 @@ export default function AnkiiSpeaking({
     }
 
     return false;
-  }, [revealedState, handleMastered, handleAdvanceNext, handleForgotEnglish, handleMoreContext, handleDeleteWord, replayGerman, handleSpellWord, handleToggleStar, isStarred, triggerVoiceFeedback, handleReviewRestoreCurrent, handleReviewArchiveCurrent, handleReviewNext, handleReviewRepeat, handleToggleReviewPause, stopRecognitionInstance]);
+  }, [revealedState, handleMastered, handleAdvanceNext, handleForgotEnglish, handleMoreContext, handleDeleteWord, replayGerman, handleSpellWord, handleToggleStar, isStarred, triggerVoiceFeedback, handleReviewRestoreCurrent, handleReviewArchiveCurrent, handleReviewRemoveFavorite, handleReviewNext, handleReviewRepeat, handleToggleReviewPause, stopRecognitionInstance]);
 
   // Keep a stable ref to handleVoiceCommand to avoid re-initializing recognition on state updates
   const handleVoiceCommandRef = useRef(handleVoiceCommand);
@@ -2819,11 +2976,11 @@ export default function AnkiiSpeaking({
                   textTransform: 'uppercase',
                   padding: '3px 8px',
                   borderRadius: '6px',
-                  background: 'rgba(239, 68, 68, 0.15)',
-                  color: '#f87171',
-                  border: '1px solid rgba(239, 68, 68, 0.3)'
+                  background: reviewMode === 'favorites' ? 'rgba(245, 158, 11, 0.16)' : 'rgba(239, 68, 68, 0.15)',
+                  color: reviewMode === 'favorites' ? '#fbbf24' : '#f87171',
+                  border: reviewMode === 'favorites' ? '1px solid rgba(245, 158, 11, 0.35)' : '1px solid rgba(239, 68, 68, 0.3)'
                 }}>
-                  Deleted Word
+                  {reviewMode === 'favorites' ? '⭐ Favorite Word' : 'Deleted Word'}
                 </span>
                 {currentReviewCard.category && (
                   <span style={{ fontSize: '12px', color: 'var(--text-muted)', textTransform: 'capitalize' }}>
@@ -3069,37 +3226,70 @@ export default function AnkiiSpeaking({
               </div>
             </div>
 
-            {/* Big Prominent Restore Button */}
-            <button
-              type="button"
-              onClick={handleReviewRestoreCurrent}
-              style={{
-                width: '100%',
-                padding: '14px',
-                borderRadius: '12px',
-                background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(5, 150, 105, 0.35))',
-                border: '2px solid #10b981',
-                color: '#fff',
-                fontSize: '15px',
-                fontWeight: '800',
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '4px',
-                boxShadow: '0 4px 18px rgba(16, 185, 129, 0.25)',
-                transition: 'all 0.15s ease'
-              }}
-              title="Click or say 'Restore' to return this word to Ankii Speaking"
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '17px' }}>↩️</span>
-                <span>RESTORE WORD TO DECK</span>
-              </div>
-              <span style={{ fontSize: '11px', fontWeight: '500', color: 'rgba(255, 255, 255, 0.85)' }}>
-                Removes from Deleted List & returns to Ankii Speaking (or say <b>"Restore"</b>)
-              </span>
-            </button>
+            {/* Big Prominent Action Button (Restore for Deleted, Remove for Favorites) */}
+            {reviewMode === 'favorites' ? (
+              <button
+                type="button"
+                onClick={handleReviewRemoveFavorite}
+                style={{
+                  width: '100%',
+                  padding: '14px',
+                  borderRadius: '12px',
+                  background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(217, 119, 6, 0.32))',
+                  border: '2px solid #f59e0b',
+                  color: '#fff',
+                  fontSize: '15px',
+                  fontWeight: '800',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '4px',
+                  boxShadow: '0 4px 18px rgba(245, 158, 11, 0.22)',
+                  transition: 'all 0.15s ease'
+                }}
+                title="Click or say 'Remove' / 'Delete' to remove this word from Favorites"
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ fontSize: '17px' }}>⭐</span>
+                  <span>REMOVE FROM FAVORITES</span>
+                </div>
+                <span style={{ fontSize: '11px', fontWeight: '500', color: 'rgba(255, 255, 255, 0.85)' }}>
+                  Un-favorites this word from My List (or say <b>"Remove"</b> / <b>"Delete"</b>)
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleReviewRestoreCurrent}
+                style={{
+                  width: '100%',
+                  padding: '14px',
+                  borderRadius: '12px',
+                  background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(5, 150, 105, 0.35))',
+                  border: '2px solid #10b981',
+                  color: '#fff',
+                  fontSize: '15px',
+                  fontWeight: '800',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '4px',
+                  boxShadow: '0 4px 18px rgba(16, 185, 129, 0.25)',
+                  transition: 'all 0.15s ease'
+                }}
+                title="Click or say 'Restore' to return this word to Ankii Speaking"
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ fontSize: '17px' }}>↩️</span>
+                  <span>RESTORE WORD TO DECK</span>
+                </div>
+                <span style={{ fontSize: '11px', fontWeight: '500', color: 'rgba(255, 255, 255, 0.85)' }}>
+                  Removes from Deleted List & returns to Ankii Speaking (or say <b>"Restore"</b>)
+                </span>
+              </button>
+            )}
 
             {/* Controls Bar: Prev, Pause/Resume, Restore, Delete, Skip, Repeat */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '6px', marginTop: '4px' }}>
@@ -3552,6 +3742,27 @@ export default function AnkiiSpeaking({
                   title={savedReviewIndex > 0 && savedReviewIndex < deletedWords.length ? `Resume review from word #${savedReviewIndex + 1} of ${deletedWords.length}` : `Autoplay and review deleted words in order, with voice 'Restore' support`}
                 >
                   <span>🎧</span> Review List {savedReviewIndex > 0 && savedReviewIndex < deletedWords.length ? `(Resume #${savedReviewIndex + 1})` : `(${deletedWords.length})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStartFavoritesReview()}
+                  disabled={!myList || myList.length === 0}
+                  style={{
+                    background: myList && myList.length > 0 ? 'rgba(245, 158, 11, 0.18)' : 'rgba(255, 255, 255, 0.05)',
+                    border: myList && myList.length > 0 ? '1px solid rgba(245, 158, 11, 0.45)' : '1px solid var(--border-color)',
+                    color: myList && myList.length > 0 ? '#fbbf24' : 'var(--text-muted)',
+                    borderRadius: '8px',
+                    padding: '5px 12px',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    cursor: myList && myList.length > 0 ? 'pointer' : 'not-allowed',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px'
+                  }}
+                  title={savedFavReviewIndex > 0 && savedFavReviewIndex < myList.length ? `Resume Favorites review from word #${savedFavReviewIndex + 1} of ${myList.length}` : `Autoplay and review your Favorites list in order`}
+                >
+                  <span>⭐</span> Review Favorites {savedFavReviewIndex > 0 && savedFavReviewIndex < myList.length ? `(Resume #${savedFavReviewIndex + 1})` : `(${myList.length})`}
                 </button>
                 {deletedWords.length > 0 && (
                   isEditingReviewCounter ? (
