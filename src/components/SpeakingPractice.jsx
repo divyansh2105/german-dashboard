@@ -1300,10 +1300,19 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
               </div>
             )}
 
-            <CompressionDrillPanel tools={convTimerTools} speakGermanText={speakGermanText} />
+            <CompressionDrillPanel
+              tools={convTimerTools}
+              speakGermanText={speakGermanText}
+              onStartRepairLoop={(text, label) => setRepairLoopState({ isOpen: true, text, label })}
+            />
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '6px' }}>
-              <TimerToolButtons tools={convTimerTools} />
+              <TimerToolButtons
+                tools={convTimerTools}
+                onStartRepairLoop={(text, label) => setRepairLoopState({ isOpen: true, text, label })}
+                repairSourceText={userInput}
+                repairLabel={activeMode === 'evaluation' ? 'Paragraph Evaluation' : 'Conversation'}
+              />
             </div>
 
             {/* Input box section */}
@@ -1435,10 +1444,19 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
             {/* Input area */}
             {!evaluationResult && !isLoading && (
               <form onSubmit={handleEvaluateParagraph} style={{ display: 'flex', flexDirection: 'column', gap: '16px', flexGrow: 1 }}>
-                <CompressionDrillPanel tools={convTimerTools} speakGermanText={speakGermanText} />
+                <CompressionDrillPanel
+              tools={convTimerTools}
+              speakGermanText={speakGermanText}
+              onStartRepairLoop={(text, label) => setRepairLoopState({ isOpen: true, text, label })}
+            />
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <TimerToolButtons tools={convTimerTools} />
+                  <TimerToolButtons
+                tools={convTimerTools}
+                onStartRepairLoop={(text, label) => setRepairLoopState({ isOpen: true, text, label })}
+                repairSourceText={userInput}
+                repairLabel={activeMode === 'evaluation' ? 'Paragraph Evaluation' : 'Conversation'}
+              />
                 </div>
 
                 {(isWhisperRecording || isWhisperTranscribing || whisperError) && (

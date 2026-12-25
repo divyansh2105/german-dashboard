@@ -655,7 +655,7 @@ function LiveWpmPill({ liveWpmEnabled, setLiveWpmEnabled, liveWpm, isLiveWpmActi
   );
 }
 
-export function TimerToolButtons({ tools }) {
+export function TimerToolButtons({ tools, onStartRepairLoop, repairSourceText = '', repairLabel = 'Speaking' }) {
   const {
     answerDurationSec,
     setAnswerDurationSec,
@@ -767,11 +767,30 @@ export function TimerToolButtons({ tools }) {
       >
         🔥 120→90→60s
       </button>
+      {onStartRepairLoop && (
+        <button
+          type="button"
+          onClick={() => onStartRepairLoop((repairSourceText || '').trim(), repairLabel)}
+          style={{
+            padding: '6px 10px',
+            borderRadius: '9px',
+            background: 'rgba(59, 130, 246, 0.16)',
+            border: '1px solid rgba(59, 130, 246, 0.45)',
+            color: '#93c5fd',
+            fontSize: '11.5px',
+            fontWeight: '700',
+            cursor: 'pointer'
+          }}
+          title="Open 20s Production / Repair Loop (4 × 20s prompts, 1 fix, 3× repeat)"
+        >
+          🔁 20s Loop
+        </button>
+      )}
     </div>
   );
 }
 
-export function CompressionDrillPanel({ tools, speakGermanText }) {
+export function CompressionDrillPanel({ tools, speakGermanText, onStartRepairLoop }) {
   const {
     compressionOpen,
     compressionStep,
@@ -912,6 +931,27 @@ export function CompressionDrillPanel({ tools, speakGermanText }) {
                 {t.audioUrl && (
                   <audio controls src={t.audioUrl} style={{ height: '28px', width: '100%' }} />
                 )}
+                {onStartRepairLoop && t.transcript && t.transcript.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => onStartRepairLoop(t.transcript.trim(), `4/3/2 Take ${t.takeNumber} (${t.targetSec}s)`)}
+                    style={{
+                      alignSelf: 'flex-start',
+                      marginTop: '2px',
+                      padding: '4px 9px',
+                      borderRadius: '7px',
+                      border: '1px solid rgba(59, 130, 246, 0.45)',
+                      background: 'rgba(59, 130, 246, 0.16)',
+                      color: '#93c5fd',
+                      fontSize: '11px',
+                      fontWeight: '700',
+                      cursor: 'pointer'
+                    }}
+                    title="Break this take into 4 × 20s repair prompts"
+                  >
+                    🔁 Drill in 20s Loop
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -928,13 +968,24 @@ export function CompressionDrillPanel({ tools, speakGermanText }) {
               </button>
             )}
             {compressionTakes[compressionTakes.length - 1]?.transcript && (
-              <button
-                type="button"
-                onClick={handleUseLatestTake}
-                style={{ padding: '8px 12px', borderRadius: '9px', background: 'rgba(59, 130, 246, 0.2)', border: '1px solid rgba(59, 130, 246, 0.45)', color: '#93c5fd', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
-              >
-                Use Latest Take as Answer ➔
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleUseLatestTake}
+                  style={{ padding: '8px 12px', borderRadius: '9px', background: 'rgba(59, 130, 246, 0.2)', border: '1px solid rgba(59, 130, 246, 0.45)', color: '#93c5fd', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                >
+                  Use Latest Take as Answer ➔
+                </button>
+                {onStartRepairLoop && (
+                  <button
+                    type="button"
+                    onClick={() => onStartRepairLoop(compressionTakes[compressionTakes.length - 1].transcript.trim(), '4/3/2 Latest Take')}
+                    style={{ padding: '8px 12px', borderRadius: '9px', background: 'rgba(16, 185, 129, 0.16)', border: '1px solid rgba(16, 185, 129, 0.45)', color: '#6ee7b7', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                  >
+                    🔁 Drill Latest in 20s Loop
+                  </button>
+                )}
+              </>
             )}
           </div>
 
@@ -954,15 +1005,26 @@ export function CompressionDrillPanel({ tools, speakGermanText }) {
                 <div style={{ padding: '8px 10px', borderRadius: '8px', background: 'rgba(59, 130, 246, 0.12)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                     <strong style={{ color: '#93c5fd' }}>🗣️ Crisp 60s B1/B2-Sounding Version:</strong>
-                    {speakGermanText && (
-                      <button
-                        type="button"
-                        onClick={() => speakGermanText(compressionReview.upgraded60sVersion)}
-                        style={{ padding: '2px 8px', borderRadius: '6px', background: 'rgba(59, 130, 246, 0.25)', border: 'none', color: '#fff', fontSize: '11px', cursor: 'pointer' }}
-                      >
-                        🔊 Listen
-                      </button>
-                    )}
+                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                      {onStartRepairLoop && (
+                        <button
+                          type="button"
+                          onClick={() => onStartRepairLoop(compressionReview.upgraded60sVersion, '4/3/2 B1/B2 Version')}
+                          style={{ padding: '2px 8px', borderRadius: '6px', background: 'rgba(59, 130, 246, 0.2)', border: '1px solid rgba(59, 130, 246, 0.45)', color: '#93c5fd', fontSize: '11px', fontWeight: '700', cursor: 'pointer' }}
+                        >
+                          🔁 Drill in 20s Loop
+                        </button>
+                      )}
+                      {speakGermanText && (
+                        <button
+                          type="button"
+                          onClick={() => speakGermanText(compressionReview.upgraded60sVersion)}
+                          style={{ padding: '2px 8px', borderRadius: '6px', background: 'rgba(59, 130, 246, 0.25)', border: 'none', color: '#fff', fontSize: '11px', cursor: 'pointer' }}
+                        >
+                          🔊 Listen
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div style={{ color: '#fff', lineHeight: 1.45 }}>{compressionReview.upgraded60sVersion}</div>
                 </div>

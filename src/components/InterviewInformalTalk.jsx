@@ -689,7 +689,7 @@ Return JSON with this exact structure:
               <span>💼</span> Interview Informal Talk
             </h3>
             <p style={{ margin: '3px 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
-              50 realistic SWE interview questions with multi-turn interviewer follow-ups
+              75 realistic SWE interview questions with multi-turn interviewer follow-ups
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -1137,7 +1137,11 @@ Return JSON with this exact structure:
           )}
 
           {/* Optional Compression Drill Panel */}
-          <CompressionDrillPanel tools={timerTools} speakGermanText={speakGerman} />
+          <CompressionDrillPanel
+            tools={timerTools}
+            speakGermanText={speakGerman}
+            onStartRepairLoop={onStartRepairLoop}
+          />
 
           {/* Spoken / Typed Answer Area */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -1171,7 +1175,12 @@ Return JSON with this exact structure:
                           ? '🎙️ Record (Whisper)'
                           : '🎤 Speak (Browser)'}
                 </button>
-                <TimerToolButtons tools={timerTools} />
+                <TimerToolButtons
+                  tools={timerTools}
+                  onStartRepairLoop={onStartRepairLoop}
+                  repairSourceText={userAnswer}
+                  repairLabel={latestInterviewerTurn ? 'Interview Follow-Up' : 'Interview Informal Talk'}
+                />
                 {userAnswer && (
                   <button
                     type="button"

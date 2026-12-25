@@ -1596,7 +1596,12 @@ Output raw JSON only.`;
                     </span>
                   </button>
 
-                  <TimerToolButtons tools={fluencyTimerTools} />
+                  <TimerToolButtons
+                    tools={fluencyTimerTools}
+                    onStartRepairLoop={onStartRepairLoop}
+                    repairSourceText={userTranslation}
+                    repairLabel="Fluency"
+                  />
 
                   {userTranslation && (
                     <button
@@ -1639,7 +1644,11 @@ Output raw JSON only.`;
                 </div>
               )}
 
-              <CompressionDrillPanel tools={fluencyTimerTools} speakGermanText={speakGerman} />
+              <CompressionDrillPanel
+                tools={fluencyTimerTools}
+                speakGermanText={speakGerman}
+                onStartRepairLoop={onStartRepairLoop}
+              />
 
               {/* Translation Textarea */}
               <textarea
