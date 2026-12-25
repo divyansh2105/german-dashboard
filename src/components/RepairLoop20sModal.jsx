@@ -251,13 +251,11 @@ Rules:
 - Language: German (natural, spoken, conversational — NOT stiff essay/C1 prose).
 - Target CEFR: ${targetCefr}.
 - Domain: ${domain}.
-- Generate EXACTLY 4 prompts covering these angles in order:
-  1. Problem / Context
-  2. Approach / Trade-offs
-  3. Validation / Testing
-  4. Impact / Follow-up
-  (If the input is everyday/non-tech, adapt the 4 angles naturally to Context, Main Action, Challenge/Detail, Result/Next Step.)
-- Each "target_frame" must be 12–16 words of clean, spoken German the learner can actually say aloud.
+- Generate EXACTLY 4 focused ~20-second questions based **STRICTLY** on what the learner actually wrote/said below.
+- **DO NOT invent new topics, testing steps, trade-offs, metrics, or follow-ups** that are NOT already in the learner's response!
+- Split the learner's own content chronologically/logically into 4 bite-sized chunks so they can re-say and repair what they already tried to express.
+- Each "angle" should be a short 2–3 word label summarizing that chunk of the learner's text (e.g. "Main Point", "Why / Reason", "Key Detail", "Outcome").
+- Each "target_frame" must be 12–16 words of clean, spoken B2-mid German expressing the learner's OWN idea from that chunk.
 - Each "focus_tags" array must have 1–2 short tags (e.g. ["verb_slot", "connector"], ["perfekt"], ["calque"]).
 - Keep any technical proper nouns (e.g. Redlock, PostgreSQL, Redis, React, AWS) intact.
 
@@ -269,7 +267,7 @@ Return ONLY valid JSON matching this exact shape:
   "prompts": [
     {
       "id": "p1",
-      "angle": "Problem / Context",
+      "angle": "Short 2-3 word label",
       "question": "Short spoken German question?",
       "target_frame": "12 to 16 word clean spoken German frame.",
       "focus_tags": ["tag1", "tag2"]
