@@ -384,6 +384,18 @@ export default function AnkiiSpeaking({
   const [lastHeardVoice, setLastHeardVoice] = useState('');
   const [voiceStatus, setVoiceStatus] = useState('idle'); // 'idle' | 'listening' | 'tts' | 'restarting' | 'error'
   const [voiceErrorMsg, setVoiceErrorMsg] = useState(null);
+  const [reviewContinuousMic, setReviewContinuousMic] = useState(() => {
+    try {
+      const saved = localStorage.getItem('b1_anki_review_continuous_mic');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const reviewContinuousMicRef = useRef(reviewContinuousMic);
+  useEffect(() => {
+    reviewContinuousMicRef.current = reviewContinuousMic;
+  }, [reviewContinuousMic]);
   const voiceFeedbackTimeoutRef = useRef(null);
   const recognitionRef = useRef(null);
   const startRecognitionRef = useRef(null);
@@ -727,6 +739,10 @@ export default function AnkiiSpeaking({
 
   const pauseRecognitionForTts = useCallback(() => {
     isSpeakingRef.current = true;
+    if (isReviewActiveRef.current && reviewContinuousMicRef.current) {
+      // Keep mic continuously live during Review List TTS so commands trigger instantly on first try
+      return;
+    }
     if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
     if (resumeVoiceTimeoutRef.current) clearTimeout(resumeVoiceTimeoutRef.current);
     stopRecognitionInstance();
@@ -734,6 +750,14 @@ export default function AnkiiSpeaking({
   }, [stopRecognitionInstance]);
 
   const resumeRecognitionAfterTts = useCallback(() => {
+    if (isReviewActiveRef.current && reviewContinuousMicRef.current) {
+      lastSpeakingEndTimeRef.current = Date.now();
+      isSpeakingRef.current = false;
+      if (isVoiceActiveRef.current && isMountedRef.current && !recognitionRef.current && startRecognitionRef.current) {
+        startRecognitionRef.current();
+      }
+      return;
+    }
     if (resumeVoiceTimeoutRef.current) clearTimeout(resumeVoiceTimeoutRef.current);
     if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
     lastSpeakingEndTimeRef.current = Date.now();
@@ -1827,8 +1851,11 @@ export default function AnkiiSpeaking({
   const handleVoiceCommand = useCallback((rawText) => {
     if (!rawText) return false;
 
+    const isContinuousReview = isReviewActiveRef.current && reviewContinuousMicRef.current;
+
     // While device is speaking out loud or within 250ms cooldown, disable recognizing instructions to prevent self-triggering
-    const isTtsSpeaking = isSpeakingRef.current || (Date.now() - lastSpeakingEndTimeRef.current < 250);
+    // (Skipped in Review List Continuous Mic Mode so commands work immediately even mid-utterance)
+    const isTtsSpeaking = !isContinuousReview && (isSpeakingRef.current || (Date.now() - lastSpeakingEndTimeRef.current < 250));
 
     if (isTtsSpeaking) return false;
 
@@ -1838,13 +1865,17 @@ export default function AnkiiSpeaking({
 
     // Review List Voice Commands
     if (isReviewActiveRef.current) {
-      if (/\b(restore|restored|restoring|wiederherstellen)\b/i.test(text)) {
+      const activeReviewCard = reviewListRef.current?.[reviewIndexRef.current];
+      const meaningLower = String(activeReviewCard?.meaning || '').toLowerCase();
+      const isEchoDuringTts = (regex) => isSpeakingRef.current && meaningLower && regex.test(meaningLower);
+
+      if (/\b(restore|restored|restoring|wiederherstellen)\b/i.test(text) && !isEchoDuringTts(/\b(restore|restored|restoring|wiederherstellen)\b/i)) {
         lastExecutedCommandTimeRef.current = Date.now();
         triggerVoiceFeedback('Restore [↩️]');
         handleReviewRestoreCurrent();
         return true;
       }
-      if (/\b(delete|deleted|deleting|delite|delight|the lead|dilit|remove|removed|archive|archived|discard|trash|löschen|lösch|entfernen)\b/i.test(text)) {
+      if (/\b(delete|deleted|deleting|delite|delight|the lead|dilit|remove|removed|archive|archived|discard|trash|löschen|lösch|entfernen)\b/i.test(text) && !isEchoDuringTts(/\b(delete|deleted|deleting|remove|removed|archive|archived|discard|trash)\b/i)) {
         if (timeSinceLastCommand < 800) return false;
         lastExecutedCommandTimeRef.current = Date.now();
         triggerVoiceFeedback('Delete → 2nd List [🗑️]');
@@ -1852,25 +1883,25 @@ export default function AnkiiSpeaking({
         return true;
       }
       if (timeSinceLastCommand < 300) return false;
-      if (/\b(next|skip|weiter)\b/i.test(text)) {
+      if (/\b(next|skip|weiter)\b/i.test(text) && !isEchoDuringTts(/\b(next|skip|weiter)\b/i)) {
         lastExecutedCommandTimeRef.current = Date.now();
         triggerVoiceFeedback('Next [⏭️]');
         handleReviewNext();
         return true;
       }
-      if (/\b(repeat|again|wiederholen)\b/i.test(text)) {
+      if (/\b(repeat|again|wiederholen)\b/i.test(text) && !isEchoDuringTts(/\b(repeat|again|wiederholen)\b/i)) {
         lastExecutedCommandTimeRef.current = Date.now();
         triggerVoiceFeedback('Repeat [🔁]');
         handleReviewRepeat();
         return true;
       }
-      if (/\b(pause|stop|halt)\b/i.test(text)) {
+      if (/\b(pause|stop|halt)\b/i.test(text) && !isEchoDuringTts(/\b(pause|stop|halt)\b/i)) {
         lastExecutedCommandTimeRef.current = Date.now();
         triggerVoiceFeedback('Pause [⏸️]');
         handleToggleReviewPause(true);
         return true;
       }
-      if (/\b(play|resume|start)\b/i.test(text)) {
+      if (/\b(play|resume|start)\b/i.test(text) && !isEchoDuringTts(/\b(play|resume|start)\b/i)) {
         lastExecutedCommandTimeRef.current = Date.now();
         triggerVoiceFeedback('Resume [▶️]');
         handleToggleReviewPause(false);
@@ -2001,8 +2032,10 @@ export default function AnkiiSpeaking({
 
         recognition.onresult = (event) => {
           if (recognitionRef.current !== recognition) return;
+          const isContinuousReview = isReviewActiveRef.current && reviewContinuousMicRef.current;
           // While device is speaking out loud or within 250ms cooldown, discard mic input to prevent self-triggering
-          if (isSpeakingRef.current || Date.now() - lastSpeakingEndTimeRef.current < 250) {
+          // (Skipped in Review List Continuous Mic Mode so commands work immediately even during TTS)
+          if (!isContinuousReview && (isSpeakingRef.current || Date.now() - lastSpeakingEndTimeRef.current < 250)) {
             return;
           }
 
@@ -2471,29 +2504,60 @@ export default function AnkiiSpeaking({
             </div>
 
             {SpeechRecognition && (
-              <button
-                type="button"
-                onClick={() => setIsVoiceActive(!isVoiceActive)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '6px 12px',
-                  borderRadius: '10px',
-                  background: isVoiceActive ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.05)',
-                  border: isVoiceActive ? '1px solid rgba(16, 185, 129, 0.5)' : '1px solid var(--border-color)',
-                  color: isVoiceActive ? '#10b981' : 'var(--text-secondary)',
-                  fontSize: '11.5px',
-                  fontWeight: '700',
-                  cursor: 'pointer'
-                }}
-                title={isVoiceActive ? "Voice control active. Say 'Restore' or 'Delete' hands-free!" : "Click to enable voice control"}
-              >
-                <span>{isVoiceActive ? '🎙️ Voice: ON' : '🎙️ Voice: OFF'}</span>
-                {isVoiceActive && (
-                  <span style={{ fontSize: '10.5px', color: '#6ee7b7' }}>(Say "Restore" / "Delete")</span>
-                )}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsVoiceActive(!isVoiceActive)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '6px 12px',
+                    borderRadius: '10px',
+                    background: isVoiceActive ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.05)',
+                    border: isVoiceActive ? '1px solid rgba(16, 185, 129, 0.5)' : '1px solid var(--border-color)',
+                    color: isVoiceActive ? '#10b981' : 'var(--text-secondary)',
+                    fontSize: '11.5px',
+                    fontWeight: '700',
+                    cursor: 'pointer'
+                  }}
+                  title={isVoiceActive ? "Voice control active. Say 'Restore' or 'Delete' hands-free!" : "Click to enable voice control"}
+                >
+                  <span>{isVoiceActive ? '🎙️ Voice: ON' : '🎙️ Voice: OFF'}</span>
+                  {isVoiceActive && (
+                    <span style={{ fontSize: '10.5px', color: '#6ee7b7' }}>(Say "Restore" / "Delete")</span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !reviewContinuousMic;
+                    setReviewContinuousMic(next);
+                    reviewContinuousMicRef.current = next;
+                    try { localStorage.setItem('b1_anki_review_continuous_mic', String(next)); } catch {}
+                    if (next && isVoiceActiveRef.current && !recognitionRef.current && startRecognitionRef.current) {
+                      startRecognitionRef.current();
+                    }
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '6px 10px',
+                    borderRadius: '10px',
+                    background: reviewContinuousMic ? 'rgba(59, 130, 246, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+                    border: reviewContinuousMic ? '1px solid rgba(59, 130, 246, 0.5)' : '1px solid var(--border-color)',
+                    color: reviewContinuousMic ? '#93c5fd' : 'var(--text-muted)',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    cursor: 'pointer'
+                  }}
+                  title="Keep microphone continuously open while words are read aloud so commands work on the first try"
+                >
+                  <span>{reviewContinuousMic ? '🎧 Always-On Mic' : '⏸️ Pause Mic on TTS'}</span>
+                </button>
+              </>
             )}
 
             <div
