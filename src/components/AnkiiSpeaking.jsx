@@ -1869,10 +1869,28 @@ export default function AnkiiSpeaking({
       const meaningLower = String(activeReviewCard?.meaning || '').toLowerCase();
       const isEchoDuringTts = (regex) => isSpeakingRef.current && meaningLower && regex.test(meaningLower);
 
+      const recycleReviewMic = () => {
+        if (!reviewContinuousMicRef.current) return;
+        // On iOS/Safari, window.speechSynthesis.cancel() inside Review commands can silently
+        // stall the active SpeechRecognition capture session without firing onend.
+        // Recycling once after the command runs keeps detection 100% responsive for the next word.
+        lastProcessedResultIndexRef.current = -1;
+        if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
+        restartTimeoutRef.current = setTimeout(() => {
+          if (!isStoppingManuallyRef.current && isMountedRef.current && isVoiceActiveRef.current && isReviewActiveRef.current) {
+            stopRecognitionInstance();
+            if (startRecognitionRef.current) {
+              startRecognitionRef.current();
+            }
+          }
+        }, isIOSDevice ? 300 : 150);
+      };
+
       if (/\b(restore|restored|restoring|wiederherstellen)\b/i.test(text) && !isEchoDuringTts(/\b(restore|restored|restoring|wiederherstellen)\b/i)) {
         lastExecutedCommandTimeRef.current = Date.now();
         triggerVoiceFeedback('Restore [↩️]');
         handleReviewRestoreCurrent();
+        recycleReviewMic();
         return true;
       }
       if (/\b(delete|deleted|deleting|delite|delight|the lead|dilit|remove|removed|archive|archived|discard|trash|löschen|lösch|entfernen)\b/i.test(text) && !isEchoDuringTts(/\b(delete|deleted|deleting|remove|removed|archive|archived|discard|trash)\b/i)) {
@@ -1880,6 +1898,7 @@ export default function AnkiiSpeaking({
         lastExecutedCommandTimeRef.current = Date.now();
         triggerVoiceFeedback('Delete → 2nd List [🗑️]');
         handleReviewArchiveCurrent();
+        recycleReviewMic();
         return true;
       }
       if (timeSinceLastCommand < 300) return false;
@@ -1887,24 +1906,28 @@ export default function AnkiiSpeaking({
         lastExecutedCommandTimeRef.current = Date.now();
         triggerVoiceFeedback('Next [⏭️]');
         handleReviewNext();
+        recycleReviewMic();
         return true;
       }
       if (/\b(repeat|again|wiederholen)\b/i.test(text) && !isEchoDuringTts(/\b(repeat|again|wiederholen)\b/i)) {
         lastExecutedCommandTimeRef.current = Date.now();
         triggerVoiceFeedback('Repeat [🔁]');
         handleReviewRepeat();
+        recycleReviewMic();
         return true;
       }
       if (/\b(pause|stop|halt)\b/i.test(text) && !isEchoDuringTts(/\b(pause|stop|halt)\b/i)) {
         lastExecutedCommandTimeRef.current = Date.now();
         triggerVoiceFeedback('Pause [⏸️]');
         handleToggleReviewPause(true);
+        recycleReviewMic();
         return true;
       }
       if (/\b(play|resume|start)\b/i.test(text) && !isEchoDuringTts(/\b(play|resume|start)\b/i)) {
         lastExecutedCommandTimeRef.current = Date.now();
         triggerVoiceFeedback('Resume [▶️]');
         handleToggleReviewPause(false);
+        recycleReviewMic();
         return true;
       }
       return false;
@@ -1979,7 +2002,7 @@ export default function AnkiiSpeaking({
     }
 
     return false;
-  }, [revealedState, handleMastered, handleAdvanceNext, handleForgotEnglish, handleMoreContext, handleDeleteWord, replayGerman, handleSpellWord, handleToggleStar, isStarred, triggerVoiceFeedback, handleReviewRestoreCurrent, handleReviewArchiveCurrent, handleReviewNext, handleReviewRepeat, handleToggleReviewPause]);
+  }, [revealedState, handleMastered, handleAdvanceNext, handleForgotEnglish, handleMoreContext, handleDeleteWord, replayGerman, handleSpellWord, handleToggleStar, isStarred, triggerVoiceFeedback, handleReviewRestoreCurrent, handleReviewArchiveCurrent, handleReviewNext, handleReviewRepeat, handleToggleReviewPause, stopRecognitionInstance]);
 
   // Keep a stable ref to handleVoiceCommand to avoid re-initializing recognition on state updates
   const handleVoiceCommandRef = useRef(handleVoiceCommand);
