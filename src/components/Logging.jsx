@@ -34,6 +34,9 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
   const todayKey = getTodayDateKey();
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [hoursDraft, setHoursDraft] = useState({});
+  const [summaryView, setSummaryView] = useState('table'); // 'table' | 'graph'
+  const [graphMetric, setGraphMetric] = useState('all'); // 'all' | LOG_METRICS key
+  const [hoveredBarDate, setHoveredBarDate] = useState(null);
   const [savedRecordings, setSavedRecordings] = useState([]);
   const [audioUrlsById, setAudioUrlsById] = useState({});
   const [loadingAudioId, setLoadingAudioId] = useState(null);
@@ -233,6 +236,7 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
       allTimeMin,
       allTimeByMetric,
       avgActiveDayMin,
+      allDays: activeDays,
       recentDays: activeDays.slice(0, 14)
     };
   }, [practiceLogs, todayKey]);
@@ -546,7 +550,33 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
 
       {/* Logging Overview Stats & Recent Days */}
       <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#fff' }}>📈 Logging Stats Summary</h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#fff' }}>📈 Logging Stats Summary</h3>
+          <div style={{ display: 'inline-flex', background: 'rgba(255,255,255,0.05)', borderRadius: '9px', padding: '2px', border: '1px solid rgba(255,255,255,0.12)' }}>
+            {[
+              { id: 'table', label: '📋 Table' },
+              { id: 'graph', label: '📊 Graph' }
+            ].map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSummaryView(tab.id)}
+                style={{
+                  padding: '5px 12px',
+                  borderRadius: '7px',
+                  border: 'none',
+                  background: summaryView === tab.id ? 'rgba(56, 189, 248, 0.25)' : 'transparent',
+                  color: summaryView === tab.id ? '#7dd3fc' : 'var(--text-secondary)',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer'
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
           <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
             <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', fontWeight: '700' }}>🔥 LOGGING STREAK</div>
@@ -585,11 +615,11 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
           </div>
         </div>
 
-        {/* Recent Logged Days Table */}
-        {overallLoggingStats.recentDays.length > 0 && (
-          <div style={{ overflowX: 'auto' }}>
-            <table className="recent-reviews-table">
-              <thead>
+        {/* All Logged Days: Scrollable Table OR Interactive Graph */}
+        {overallLoggingStats.allDays.length > 0 && summaryView === 'table' && (
+          <div style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: '320px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.08)' }}>
+            <table className="recent-reviews-table" style={{ margin: 0 }}>
+              <thead style={{ position: 'sticky', top: 0, background: '#0f172a', zIndex: 2 }}>
                 <tr>
                   <th>Date</th>
                   <th>🎧 Active</th>
@@ -604,7 +634,7 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
                 </tr>
               </thead>
               <tbody>
-                {overallLoggingStats.recentDays.map(dk => {
+                {overallLoggingStats.allDays.map(dk => {
                   const row = practiceLogs[dk];
                   const tot = getDayTotalMinutes(row);
                   const isCurrent = dk === selectedDate;
@@ -646,6 +676,226 @@ export default function Logging({ practiceLogs = {}, onUpdateDayLog, speakingHis
             </table>
           </div>
         )}
+
+        {overallLoggingStats.allDays.length > 0 && summaryView === 'graph' && (() => {
+          const chartDays = [...overallLoggingStats.allDays].reverse(); // oldest -> newest
+          const metricsToShow = graphMetric === 'all'
+            ? LOG_METRICS
+            : LOG_METRICS.filter(m => m.key === graphMetric);
+          const getDayValueMin = (dk) => {
+            const row = practiceLogs[dk] || {};
+            return metricsToShow.reduce((sum, m) => sum + (row[m.key] || 0), 0);
+          };
+          const maxMin = Math.max(60, ...chartDays.map(getDayValueMin));
+          const maxHoursCeil = Math.ceil(maxMin / 60);
+          const scaleMaxMin = maxHoursCeil * 60;
+          const hoveredRow = hoveredBarDate ? (practiceLogs[hoveredBarDate] || {}) : null;
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {/* Metric Filter Chips */}
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  onClick={() => setGraphMetric('all')}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    border: graphMetric === 'all' ? '1px solid #38bdf8' : '1px solid rgba(255,255,255,0.12)',
+                    background: graphMetric === 'all' ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255,255,255,0.04)',
+                    color: graphMetric === 'all' ? '#7dd3fc' : 'var(--text-secondary)',
+                    fontSize: '11.5px',
+                    fontWeight: '700',
+                    cursor: 'pointer'
+                  }}
+                >
+                  All (Stacked)
+                </button>
+                {LOG_METRICS.map(m => (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setGraphMetric(m.key)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '999px',
+                      border: graphMetric === m.key ? `1px solid ${m.color}` : '1px solid rgba(255,255,255,0.12)',
+                      background: graphMetric === m.key ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.03)',
+                      color: graphMetric === m.key ? '#fff' : 'var(--text-secondary)',
+                      fontSize: '11.5px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px'
+                    }}
+                  >
+                    <span style={{ width: '8px', height: '8px', borderRadius: '2px', background: m.color, display: 'inline-block' }} />
+                    <span>{m.icon} {m.label.split(' ')[0]}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Hover Readout Bar */}
+              <div style={{
+                minHeight: '30px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                background: 'rgba(15, 23, 42, 0.85)',
+                border: '1px solid rgba(255,255,255,0.08)',
+                fontSize: '12px',
+                color: '#e2e8f0',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                flexWrap: 'wrap'
+              }}>
+                {hoveredBarDate && hoveredRow ? (
+                  <>
+                    <strong style={{ color: '#7dd3fc' }}>{hoveredBarDate}</strong>
+                    <strong style={{ color: '#6ee7b7' }}>Total: {formatMinutesAsHours(getDayValueMin(hoveredBarDate))}</strong>
+                    {metricsToShow.map(m => (
+                      hoveredRow[m.key] > 0 ? (
+                        <span key={m.key} style={{ color: m.color, fontWeight: '600' }}>
+                          {m.icon} {formatMinutesAsHours(hoveredRow[m.key])}
+                        </span>
+                      ) : null
+                    ))}
+                  </>
+                ) : (
+                  <span style={{ color: 'var(--text-muted)' }}>Hover over a bar to see date &amp; breakdown · Click a bar to edit that day</span>
+                )}
+              </div>
+
+              {/* Stacked Bar Chart */}
+              <div style={{ position: 'relative', padding: '14px 12px 10px 42px', borderRadius: '12px', background: 'rgba(0,0,0,0.28)', border: '1px solid rgba(255,255,255,0.08)', overflowX: 'auto' }}>
+                {/* Y-axis labels */}
+                {[1, 0.5, 0].map(frac => (
+                  <div
+                    key={frac}
+                    style={{
+                      position: 'absolute',
+                      left: '8px',
+                      top: `${14 + (1 - frac) * 200 - 7}px`,
+                      fontSize: '10px',
+                      color: 'var(--text-muted)',
+                      fontWeight: '600'
+                    }}
+                  >
+                    {(maxHoursCeil * frac).toFixed(frac === 0.5 && maxHoursCeil % 2 !== 0 ? 1 : 0)}h
+                  </div>
+                ))}
+
+                {/* Plot area */}
+                <div style={{ position: 'relative', height: '200px', display: 'flex', alignItems: 'flex-end', gap: chartDays.length > 20 ? '4px' : '8px', minWidth: chartDays.length > 18 ? `${chartDays.length * 28}px` : '100%' }}>
+                  {/* Dashed horizontal gridlines */}
+                  {[0, 0.5, 1].map(frac => (
+                    <div
+                      key={frac}
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        right: 0,
+                        bottom: `${frac * 100}%`,
+                        borderTop: '1px dashed rgba(255,255,255,0.1)',
+                        pointerEvents: 'none'
+                      }}
+                    />
+                  ))}
+
+                  {chartDays.map(dk => {
+                    const row = practiceLogs[dk] || {};
+                    const dayMin = getDayValueMin(dk);
+                    const totalPct = Math.min(100, (dayMin / scaleMaxMin) * 100);
+                    const isHovered = hoveredBarDate === dk;
+                    const isSelected = selectedDate === dk;
+
+                    return (
+                      <button
+                        key={dk}
+                        type="button"
+                        onClick={() => setSelectedDate(dk)}
+                        onMouseEnter={() => setHoveredBarDate(dk)}
+                        onMouseLeave={() => setHoveredBarDate(prev => (prev === dk ? null : prev))}
+                        style={{
+                          flex: '1 1 0',
+                          minWidth: '18px',
+                          maxWidth: '48px',
+                          height: '100%',
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'flex-end',
+                          alignItems: 'center',
+                          position: 'relative',
+                          zIndex: 2
+                        }}
+                        title={`${dk}: ${formatMinutesAsHours(dayMin)}`}
+                      >
+                        <div
+                          style={{
+                            width: '100%',
+                            height: `${totalPct}%`,
+                            minHeight: dayMin > 0 ? '3px' : '0px',
+                            borderRadius: '5px 5px 2px 2px',
+                            overflow: 'hidden',
+                            display: 'flex',
+                            flexDirection: 'column-reverse',
+                            outline: isHovered ? '2px solid #fff' : (isSelected ? '1px solid #38bdf8' : 'none'),
+                            opacity: hoveredBarDate && !isHovered ? 0.55 : 1,
+                            transition: 'opacity 0.15s ease'
+                          }}
+                        >
+                          {metricsToShow.map(m => {
+                            const val = row[m.key] || 0;
+                            if (val <= 0 || dayMin <= 0) return null;
+                            return (
+                              <div
+                                key={m.key}
+                                style={{
+                                  height: `${(val / dayMin) * 100}%`,
+                                  width: '100%',
+                                  background: m.color
+                                }}
+                              />
+                            );
+                          })}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* X-axis dates */}
+                <div style={{ display: 'flex', gap: chartDays.length > 20 ? '4px' : '8px', marginTop: '6px', minWidth: chartDays.length > 18 ? `${chartDays.length * 28}px` : '100%' }}>
+                  {chartDays.map((dk, i) => {
+                    const showLabel = chartDays.length <= 14 || i === 0 || i === chartDays.length - 1 || i % Math.ceil(chartDays.length / 10) === 0;
+                    return (
+                      <div
+                        key={dk}
+                        style={{
+                          flex: '1 1 0',
+                          minWidth: '18px',
+                          maxWidth: '48px',
+                          textAlign: 'center',
+                          fontSize: '9.5px',
+                          color: dk === selectedDate ? '#7dd3fc' : 'var(--text-muted)',
+                          fontWeight: dk === selectedDate ? '700' : '500',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {showLabel ? dk.slice(5) : ''}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* WPM & Speaking Progress Stats */}
