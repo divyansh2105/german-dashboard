@@ -30,8 +30,8 @@ export const LOG_METRICS = [
     label: 'STAR Ques',
     icon: '⭐',
     color: '#f59e0b',
-    dailyTargetMin: 120,
-    weeklyTargetMin: 720
+    dailyTargetMin: 90,
+    weeklyTargetMin: 540
   },
   {
     key: 'speakingFriends',
