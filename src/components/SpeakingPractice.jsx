@@ -30,6 +30,9 @@ const FILLER_WORDS_BANK = [
   { word: 'ich würde sagen', en: 'I would say', tier: 'bridge' },
   { word: 'ehrlich gesagt', en: 'to be honest', tier: 'bridge' },
   { word: 'sagen wir mal', en: "let's say", tier: 'bridge' },
+  { word: 'grob gesagt', en: 'roughly speaking', tier: 'bridge' },
+  { word: 'ungefähr', en: 'approximately / about', tier: 'bridge' },
+  { word: 'mehr oder weniger', en: 'more or less', tier: 'caution' },
   { word: 'irgendwie', en: 'somehow / kind of (use sparingly)', tier: 'caution' },
   { word: 'irgendwelche', en: 'some / any (use sparingly)', tier: 'caution' },
   { word: 'sozusagen', en: 'so to speak (use sparingly)', tier: 'caution' },
@@ -2091,9 +2094,9 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
                       fontWeight: '700',
                       cursor: 'pointer'
                     }}
-                    title="Pick 10 new random words from the 19"
+                    title="Pick 10 new random words from the 22"
                   >
-                    🔀
+                    ↻ Refresh
                   </button>
                   <button
                     type="button"
