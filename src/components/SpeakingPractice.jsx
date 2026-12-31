@@ -12,6 +12,43 @@ import {
 import FluencyPractice from './FluencyPractice';
 import InterviewInformalTalk from './InterviewInformalTalk';
 import RepairLoop20sModal from './RepairLoop20sModal';
+
+const FILLER_WORDS_BANK = [
+  { word: 'vor allem', en: 'above all / especially', tier: 'strong' },
+  { word: 'kurz gesagt', en: 'in short', tier: 'strong' },
+  { word: 'im Grunde genommen', en: 'basically', tier: 'strong' },
+  { word: 'beziehungsweise', en: 'or rather / respectively', tier: 'strong' },
+  { word: 'nämlich', en: 'because / namely', tier: 'strong' },
+  { word: 'zwar ... aber', en: 'admittedly ... but', tier: 'strong' },
+  { word: 'soweit ich weiß', en: 'as far as I know', tier: 'strong' },
+  { word: 'mal angenommen', en: "let's assume", tier: 'strong' },
+  { word: 'auf jeden Fall', en: 'definitely', tier: 'strong' },
+  { word: 'meiner Meinung nach', en: 'in my opinion', tier: 'strong' },
+  { word: 'genau', en: 'exactly', tier: 'strong' },
+  { word: 'also', en: 'so / well', tier: 'bridge' },
+  { word: 'ich würde sagen', en: 'I would say', tier: 'bridge' },
+  { word: 'ehrlich gesagt', en: 'to be honest', tier: 'bridge' },
+  { word: 'sagen wir mal', en: "let's say", tier: 'bridge' },
+  { word: 'irgendwie', en: 'somehow / kind of (use sparingly)', tier: 'caution' },
+  { word: 'irgendwelche', en: 'some / any (use sparingly)', tier: 'caution' },
+  { word: 'sozusagen', en: 'so to speak (use sparingly)', tier: 'caution' },
+  { word: 'quasi', en: 'practically / kind of (use sparingly)', tier: 'caution' }
+];
+
+function pickRandomFillers(count = 10) {
+  const pool = [...FILLER_WORDS_BANK];
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count);
+}
+
+const FILLER_TIER_STYLES = {
+  strong: { border: 'rgba(16, 185, 129, 0.45)', color: '#a7f3d0', bg: 'rgba(16, 185, 129, 0.1)' },
+  bridge: { border: 'rgba(245, 158, 11, 0.45)', color: '#fde68a', bg: 'rgba(245, 158, 11, 0.1)' },
+  caution: { border: 'rgba(251, 113, 133, 0.4)', color: '#fecdd3', bg: 'rgba(251, 113, 133, 0.08)' }
+};
 import {
   useSpeakingTimerTools,
   TimerToolButtons,
@@ -203,6 +240,42 @@ export default function SpeakingPractice() {
   const [activeStream, setActiveStream] = useState(null);
   const [evaluationStats, setEvaluationStats] = useState(null);
   const [repairLoopState, setRepairLoopState] = useState({ isOpen: false, text: '', label: 'Speaking' });
+  const [showFillerBox, setShowFillerBox] = useState(() => {
+    try {
+      const saved = localStorage.getItem('b1_speaking_filler_box_enabled');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [activeFillers, setActiveFillers] = useState(() => pickRandomFillers(10));
+  const [usedFillers, setUsedFillers] = useState(() => new Set());
+
+  const shuffleFillers = () => {
+    setActiveFillers(pickRandomFillers(10));
+    setUsedFillers(new Set());
+  };
+
+  const toggleFillerBox = () => {
+    setShowFillerBox(prev => {
+      const next = !prev;
+      try { localStorage.setItem('b1_speaking_filler_box_enabled', String(next)); } catch {}
+      if (next) {
+        setActiveFillers(pickRandomFillers(10));
+        setUsedFillers(new Set());
+      }
+      return next;
+    });
+  };
+
+  const toggleUsedFiller = (word) => {
+    setUsedFillers(prev => {
+      const next = new Set(prev);
+      if (next.has(word)) next.delete(word);
+      else next.add(word);
+      return next;
+    });
+  };
 
   const chatEndRef = useRef(null);
   const chatInputRef = useRef(null);
@@ -964,63 +1037,173 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
       {/* Main chat window container */}
       <div className="glass-card" style={{ width: '100%', minHeight: '520px', display: 'flex', flexDirection: 'column', padding: '20px', position: 'relative', overflow: 'visible' }}>
         
-        {/* Mode Selector Segmented Control */}
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', background: 'rgba(255,255,255,0.02)', padding: '4px', borderRadius: '10px', border: '1px solid var(--border-color)', alignSelf: 'flex-start', flexWrap: 'wrap' }}>
+        {/* Mode Selector Segmented Control + Filler Words Toggle */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: showFillerBox ? '12px' : '16px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '8px', background: 'rgba(255,255,255,0.02)', padding: '4px', borderRadius: '10px', border: '1px solid var(--border-color)', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveMode('fluency');
+                localStorage.setItem('b1_speaking_active_mode', 'fluency');
+              }}
+              className={`nav-button ${activeMode === 'fluency' ? 'active' : ''}`}
+              style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
+            >
+              ⚡ Fluency
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveMode('interview-informal');
+                localStorage.setItem('b1_speaking_active_mode', 'interview-informal');
+              }}
+              className={`nav-button ${activeMode === 'interview-informal' ? 'active' : ''}`}
+              style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
+            >
+              💼 Interview Informal Talk
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveMode('conversation');
+                localStorage.setItem('b1_speaking_active_mode', 'conversation');
+                setUserInput('');
+                setEvaluationResult(null);
+                setEvaluationStats(null);
+                setActiveTopicHelp(null);
+                clearParagraphRecordings();
+              }}
+              className={`nav-button ${activeMode === 'conversation' ? 'active' : ''}`}
+              style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
+            >
+              💬 Conversation
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveMode('evaluation');
+                localStorage.setItem('b1_speaking_active_mode', 'evaluation');
+                setUserInput('');
+                setEvaluationResult(null);
+                setEvaluationStats(null);
+                setActiveTopicHelp(null);
+                clearParagraphRecordings();
+              }}
+              className={`nav-button ${activeMode === 'evaluation' ? 'active' : ''}`}
+              style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
+            >
+              📝 Paragraph Evaluation
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={() => {
-              setActiveMode('fluency');
-              localStorage.setItem('b1_speaking_active_mode', 'fluency');
+            onClick={toggleFillerBox}
+            style={{
+              padding: '6px 12px',
+              borderRadius: '10px',
+              border: showFillerBox ? '1px solid rgba(16, 185, 129, 0.5)' : '1px solid var(--border-color)',
+              background: showFillerBox ? 'rgba(16, 185, 129, 0.16)' : 'rgba(255,255,255,0.04)',
+              color: showFillerBox ? '#6ee7b7' : 'var(--text-secondary)',
+              fontSize: '12px',
+              fontWeight: '700',
+              cursor: 'pointer'
             }}
-            className={`nav-button ${activeMode === 'fluency' ? 'active' : ''}`}
-            style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
+            title="Show/hide 10 random discourse markers & filler words to practice"
           >
-            ⚡ Fluency
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveMode('interview-informal');
-              localStorage.setItem('b1_speaking_active_mode', 'interview-informal');
-            }}
-            className={`nav-button ${activeMode === 'interview-informal' ? 'active' : ''}`}
-            style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
-          >
-            💼 Interview Informal Talk
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveMode('conversation');
-              localStorage.setItem('b1_speaking_active_mode', 'conversation');
-              setUserInput('');
-              setEvaluationResult(null);
-              setEvaluationStats(null);
-              setActiveTopicHelp(null);
-              clearParagraphRecordings();
-            }}
-            className={`nav-button ${activeMode === 'conversation' ? 'active' : ''}`}
-            style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
-          >
-            💬 Conversation
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveMode('evaluation');
-              localStorage.setItem('b1_speaking_active_mode', 'evaluation');
-              setUserInput('');
-              setEvaluationResult(null);
-              setEvaluationStats(null);
-              setActiveTopicHelp(null);
-              clearParagraphRecordings();
-            }}
-            className={`nav-button ${activeMode === 'evaluation' ? 'active' : ''}`}
-            style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
-          >
-            📝 Paragraph Evaluation
+            {showFillerBox ? '🎯 Fillers: ON' : '🎯 Fillers: OFF'}
           </button>
         </div>
+
+        {/* Toggleable Random 10 Filler Words Dialog Box */}
+        {showFillerBox && (
+          <div style={{
+            marginBottom: '16px',
+            padding: '12px 14px',
+            borderRadius: '12px',
+            background: 'rgba(15, 23, 42, 0.72)',
+            border: '1px solid rgba(56, 189, 248, 0.28)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '9px'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '12px', fontWeight: '800', color: '#7dd3fc' }}>
+                  🎯 Filler Words Challenge ({usedFillers.size}/10 used)
+                </span>
+                <span style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>
+                  Tap a word when you use it · <span style={{ color: '#6ee7b7' }}>● B2</span> <span style={{ color: '#fcd34d' }}>● Bridge</span> <span style={{ color: '#fda4af' }}>● Sparingly</span>
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <button
+                  type="button"
+                  onClick={shuffleFillers}
+                  style={{
+                    padding: '3px 9px',
+                    borderRadius: '7px',
+                    border: '1px solid rgba(56, 189, 248, 0.4)',
+                    background: 'rgba(56, 189, 248, 0.14)',
+                    color: '#7dd3fc',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    cursor: 'pointer'
+                  }}
+                  title="Pick 10 new random words from the 19"
+                >
+                  🔀 Shuffle
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleFillerBox}
+                  style={{
+                    padding: '3px 8px',
+                    borderRadius: '7px',
+                    border: '1px solid rgba(255,255,255,0.16)',
+                    background: 'rgba(255,255,255,0.04)',
+                    color: 'var(--text-secondary)',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    cursor: 'pointer'
+                  }}
+                  title="Hide filler words box"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
+              {activeFillers.map(item => {
+                const isUsed = usedFillers.has(item.word);
+                const tierStyle = FILLER_TIER_STYLES[item.tier] || FILLER_TIER_STYLES.strong;
+                return (
+                  <button
+                    key={item.word}
+                    type="button"
+                    onClick={() => toggleUsedFiller(item.word)}
+                    title={item.en}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '999px',
+                      border: isUsed ? '1px solid #10b981' : `1px solid ${tierStyle.border}`,
+                      background: isUsed ? 'rgba(16, 185, 129, 0.28)' : tierStyle.bg,
+                      color: isUsed ? '#fff' : tierStyle.color,
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      textDecoration: isUsed ? 'line-through' : 'none',
+                      opacity: isUsed ? 0.8 : 1
+                    }}
+                  >
+                    {isUsed ? '✓ ' : ''}{item.word}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* MODE 0: Fluency Practice UI (Default) */}
         {activeMode === 'fluency' && (
