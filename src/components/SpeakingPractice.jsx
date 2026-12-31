@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { queryGemini, fetchAvailableModels, DEFAULT_GEMINI_MODELS } from '../utils/geminiApi';
 import {
   GROQ_API_KEY_STORAGE,
@@ -1037,173 +1038,63 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
       {/* Main chat window container */}
       <div className="glass-card" style={{ width: '100%', minHeight: '520px', display: 'flex', flexDirection: 'column', padding: '20px', position: 'relative', overflow: 'visible' }}>
         
-        {/* Mode Selector Segmented Control + Filler Words Toggle */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: showFillerBox ? '12px' : '16px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', gap: '8px', background: 'rgba(255,255,255,0.02)', padding: '4px', borderRadius: '10px', border: '1px solid var(--border-color)', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveMode('fluency');
-                localStorage.setItem('b1_speaking_active_mode', 'fluency');
-              }}
-              className={`nav-button ${activeMode === 'fluency' ? 'active' : ''}`}
-              style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
-            >
-              ⚡ Fluency
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveMode('interview-informal');
-                localStorage.setItem('b1_speaking_active_mode', 'interview-informal');
-              }}
-              className={`nav-button ${activeMode === 'interview-informal' ? 'active' : ''}`}
-              style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
-            >
-              💼 Interview Informal Talk
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveMode('conversation');
-                localStorage.setItem('b1_speaking_active_mode', 'conversation');
-                setUserInput('');
-                setEvaluationResult(null);
-                setEvaluationStats(null);
-                setActiveTopicHelp(null);
-                clearParagraphRecordings();
-              }}
-              className={`nav-button ${activeMode === 'conversation' ? 'active' : ''}`}
-              style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
-            >
-              💬 Conversation
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveMode('evaluation');
-                localStorage.setItem('b1_speaking_active_mode', 'evaluation');
-                setUserInput('');
-                setEvaluationResult(null);
-                setEvaluationStats(null);
-                setActiveTopicHelp(null);
-                clearParagraphRecordings();
-              }}
-              className={`nav-button ${activeMode === 'evaluation' ? 'active' : ''}`}
-              style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
-            >
-              📝 Paragraph Evaluation
-            </button>
-          </div>
-
+        {/* Mode Selector Segmented Control */}
+        <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', background: 'rgba(255,255,255,0.02)', padding: '4px', borderRadius: '10px', border: '1px solid var(--border-color)', alignSelf: 'flex-start', flexWrap: 'wrap' }}>
           <button
             type="button"
-            onClick={toggleFillerBox}
-            style={{
-              padding: '6px 12px',
-              borderRadius: '10px',
-              border: showFillerBox ? '1px solid rgba(16, 185, 129, 0.5)' : '1px solid var(--border-color)',
-              background: showFillerBox ? 'rgba(16, 185, 129, 0.16)' : 'rgba(255,255,255,0.04)',
-              color: showFillerBox ? '#6ee7b7' : 'var(--text-secondary)',
-              fontSize: '12px',
-              fontWeight: '700',
-              cursor: 'pointer'
+            onClick={() => {
+              setActiveMode('fluency');
+              localStorage.setItem('b1_speaking_active_mode', 'fluency');
             }}
-            title="Show/hide 10 random discourse markers & filler words to practice"
+            className={`nav-button ${activeMode === 'fluency' ? 'active' : ''}`}
+            style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
           >
-            {showFillerBox ? '🎯 Fillers: ON' : '🎯 Fillers: OFF'}
+            ⚡ Fluency
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveMode('interview-informal');
+              localStorage.setItem('b1_speaking_active_mode', 'interview-informal');
+            }}
+            className={`nav-button ${activeMode === 'interview-informal' ? 'active' : ''}`}
+            style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
+          >
+            💼 Interview Informal Talk
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveMode('conversation');
+              localStorage.setItem('b1_speaking_active_mode', 'conversation');
+              setUserInput('');
+              setEvaluationResult(null);
+              setEvaluationStats(null);
+              setActiveTopicHelp(null);
+              clearParagraphRecordings();
+            }}
+            className={`nav-button ${activeMode === 'conversation' ? 'active' : ''}`}
+            style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
+          >
+            💬 Conversation
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveMode('evaluation');
+              localStorage.setItem('b1_speaking_active_mode', 'evaluation');
+              setUserInput('');
+              setEvaluationResult(null);
+              setEvaluationStats(null);
+              setActiveTopicHelp(null);
+              clearParagraphRecordings();
+            }}
+            className={`nav-button ${activeMode === 'evaluation' ? 'active' : ''}`}
+            style={{ padding: '6px 14px', fontSize: '12px', borderRadius: '8px', minWidth: 'auto', border: 'none' }}
+          >
+            📝 Paragraph Evaluation
           </button>
         </div>
-
-        {/* Toggleable Random 10 Filler Words Dialog Box */}
-        {showFillerBox && (
-          <div style={{
-            marginBottom: '16px',
-            padding: '12px 14px',
-            borderRadius: '12px',
-            background: 'rgba(15, 23, 42, 0.72)',
-            border: '1px solid rgba(56, 189, 248, 0.28)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '9px'
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '12px', fontWeight: '800', color: '#7dd3fc' }}>
-                  🎯 Filler Words Challenge ({usedFillers.size}/10 used)
-                </span>
-                <span style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>
-                  Tap a word when you use it · <span style={{ color: '#6ee7b7' }}>● B2</span> <span style={{ color: '#fcd34d' }}>● Bridge</span> <span style={{ color: '#fda4af' }}>● Sparingly</span>
-                </span>
-              </div>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <button
-                  type="button"
-                  onClick={shuffleFillers}
-                  style={{
-                    padding: '3px 9px',
-                    borderRadius: '7px',
-                    border: '1px solid rgba(56, 189, 248, 0.4)',
-                    background: 'rgba(56, 189, 248, 0.14)',
-                    color: '#7dd3fc',
-                    fontSize: '11px',
-                    fontWeight: '700',
-                    cursor: 'pointer'
-                  }}
-                  title="Pick 10 new random words from the 19"
-                >
-                  🔀 Shuffle
-                </button>
-                <button
-                  type="button"
-                  onClick={toggleFillerBox}
-                  style={{
-                    padding: '3px 8px',
-                    borderRadius: '7px',
-                    border: '1px solid rgba(255,255,255,0.16)',
-                    background: 'rgba(255,255,255,0.04)',
-                    color: 'var(--text-secondary)',
-                    fontSize: '11px',
-                    fontWeight: '700',
-                    cursor: 'pointer'
-                  }}
-                  title="Hide filler words box"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
-              {activeFillers.map(item => {
-                const isUsed = usedFillers.has(item.word);
-                const tierStyle = FILLER_TIER_STYLES[item.tier] || FILLER_TIER_STYLES.strong;
-                return (
-                  <button
-                    key={item.word}
-                    type="button"
-                    onClick={() => toggleUsedFiller(item.word)}
-                    title={item.en}
-                    style={{
-                      padding: '4px 10px',
-                      borderRadius: '999px',
-                      border: isUsed ? '1px solid #10b981' : `1px solid ${tierStyle.border}`,
-                      background: isUsed ? 'rgba(16, 185, 129, 0.28)' : tierStyle.bg,
-                      color: isUsed ? '#fff' : tierStyle.color,
-                      fontSize: '12px',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                      textDecoration: isUsed ? 'line-through' : 'none',
-                      opacity: isUsed ? 0.8 : 1
-                    }}
-                  >
-                    {isUsed ? '✓ ' : ''}{item.word}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
 
         {/* MODE 0: Fluency Practice UI (Default) */}
         {activeMode === 'fluency' && (
@@ -2157,6 +2048,127 @@ Output raw JSON only. Do not wrap in markdown code blocks.`;
           setShowGroqKeyModal(true);
         }}
       />
+
+      {/* Fixed Floating Filler Words Challenge Dialog (only mounted in Speaking mode) */}
+      {typeof document !== 'undefined' && createPortal(
+        <div style={{ position: 'fixed', bottom: '16px', right: '16px', zIndex: 9200, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px', pointerEvents: 'none' }}>
+          {showFillerBox && (
+            <div style={{
+              pointerEvents: 'auto',
+              width: 'min(360px, calc(100vw - 32px))',
+              maxHeight: '55vh',
+              overflowY: 'auto',
+              padding: '12px 14px',
+              borderRadius: '14px',
+              background: 'rgba(11, 17, 32, 0.94)',
+              backdropFilter: 'blur(12px)',
+              border: '1px solid rgba(56, 189, 248, 0.4)',
+              boxShadow: '0 14px 36px rgba(0, 0, 0, 0.55)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '9px'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: '800', color: '#7dd3fc' }}>
+                    🎯 Filler Words ({usedFillers.size}/10 used)
+                  </span>
+                  <span style={{ fontSize: '10px', color: '#94a3b8' }}>
+                    Tap to check off · <span style={{ color: '#6ee7b7' }}>● B2</span> <span style={{ color: '#fcd34d' }}>● Bridge</span> <span style={{ color: '#fda4af' }}>● Sparingly</span>
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: '5px', flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={shuffleFillers}
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '7px',
+                      border: '1px solid rgba(56, 189, 248, 0.4)',
+                      background: 'rgba(56, 189, 248, 0.16)',
+                      color: '#7dd3fc',
+                      fontSize: '11px',
+                      fontWeight: '700',
+                      cursor: 'pointer'
+                    }}
+                    title="Pick 10 new random words from the 19"
+                  >
+                    🔀
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleFillerBox}
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '7px',
+                      border: '1px solid rgba(255,255,255,0.18)',
+                      background: 'rgba(255,255,255,0.06)',
+                      color: '#cbd5e1',
+                      fontSize: '11px',
+                      fontWeight: '700',
+                      cursor: 'pointer'
+                    }}
+                    title="Hide filler words dialog"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {activeFillers.map(item => {
+                  const isUsed = usedFillers.has(item.word);
+                  const tierStyle = FILLER_TIER_STYLES[item.tier] || FILLER_TIER_STYLES.strong;
+                  return (
+                    <button
+                      key={item.word}
+                      type="button"
+                      onClick={() => toggleUsedFiller(item.word)}
+                      title={item.en}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: '999px',
+                        border: isUsed ? '1px solid #10b981' : `1px solid ${tierStyle.border}`,
+                        background: isUsed ? 'rgba(16, 185, 129, 0.28)' : tierStyle.bg,
+                        color: isUsed ? '#fff' : tierStyle.color,
+                        fontSize: '11.5px',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                        textDecoration: isUsed ? 'line-through' : 'none',
+                        opacity: isUsed ? 0.78 : 1
+                      }}
+                    >
+                      {isUsed ? '✓ ' : ''}{item.word}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={toggleFillerBox}
+            style={{
+              pointerEvents: 'auto',
+              padding: '7px 12px',
+              borderRadius: '999px',
+              border: showFillerBox ? '1px solid rgba(16, 185, 129, 0.65)' : '1px solid rgba(56, 189, 248, 0.45)',
+              background: showFillerBox ? 'rgba(16, 185, 129, 0.25)' : 'rgba(15, 23, 42, 0.92)',
+              backdropFilter: 'blur(10px)',
+              color: showFillerBox ? '#6ee7b7' : '#7dd3fc',
+              fontSize: '11.5px',
+              fontWeight: '800',
+              cursor: 'pointer',
+              boxShadow: '0 6px 20px rgba(0, 0, 0, 0.45)'
+            }}
+            title={showFillerBox ? 'Hide Filler Words dialog' : 'Show 10 random Filler Words'}
+          >
+            {showFillerBox ? `🎯 Fillers (${usedFillers.size}/10)` : '🎯 Fillers'}
+          </button>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }
