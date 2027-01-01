@@ -15,6 +15,11 @@ export function getAudioGermanWord(word) {
     .replace(/\s*\((Sg|Pl)\.?\)/gi, '') // remove (Sg.) or (Pl.)
     .replace(/\s*\(sich etwas\)/gi, 'sich') // clean reflexives
     .replace(/\s*\(etwas\)/gi, '')
+    .replace(/\(\+\s*Akk\.?\)/gi, 'Akkusativ')
+    .replace(/\(\+\s*Dat\.?\)/gi, 'Dativ')
+    .replace(/\(\+\s*Gen\.?\)/gi, 'Genitiv')
+    .replace(/\(\+\s*Nom\.?\)/gi, 'Nominativ')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
@@ -654,9 +659,10 @@ export default function AnkiiSpeaking({
     const chunksLow = editedChunksData.filter(item => item.priority === 5 && !deletedWordsSet.has(item.word.toLowerCase())).length;
     const techTerms = editedTechTermsData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
     const reflexiveVerbs = reflexiveVerbsData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
+    const reflexiveTotal = reflexiveVerbsData.length;
     const festeVerben = festeVerbenData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
 
-    return { high, med, low, chunksHigh, chunksLow, techTerms, reflexiveVerbs, festeVerben, total: pool.length + chunksHigh + chunksLow + techTerms + festeVerben };
+    return { high, med, low, chunksHigh, chunksLow, techTerms, reflexiveVerbs, reflexiveTotal, festeVerben, total: pool.length + chunksHigh + chunksLow + techTerms + festeVerben };
   }, [vocabData, selectedCategory, deletedWordsSet, editedChunksData, editedTechTermsData, reflexiveVerbsData, festeVerbenData]);
 
   // Category counts breakdown respecting active priorityFilters and excluding deleted words
@@ -4208,7 +4214,7 @@ export default function AnkiiSpeaking({
                   <span>🔄</span> Reflexive Verbs
                 </div>
                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                  {priorityCounts.reflexiveVerbs} cards
+                  {priorityCounts.reflexiveVerbs} / {priorityCounts.reflexiveTotal} active
                 </div>
               </button>
 
