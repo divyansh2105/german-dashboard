@@ -560,10 +560,11 @@ export default function AnkiiSpeaking({
       });
     }
 
-    // Filter by selected priorities AND exclude deleted words
+    // Filter by selected priorities AND exclude deleted words (except dedicated Reflexive Verbs deck, which always includes all 46)
     return pool.filter(item => {
       const p = item.priority || 1;
       const isPriority = priorityFilters.includes(p);
+      if (p === 7) return isPriority;
       const isDeleted = deletedWordsSet.has(item.word.toLowerCase());
       return isPriority && !isDeleted;
     });
@@ -666,7 +667,7 @@ export default function AnkiiSpeaking({
     const chunksHigh = editedChunksData.filter(item => item.priority === 4 && !deletedWordsSet.has(item.word.toLowerCase())).length;
     const chunksLow = editedChunksData.filter(item => item.priority === 5 && !deletedWordsSet.has(item.word.toLowerCase())).length;
     const techTerms = editedTechTermsData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
-    const reflexiveVerbs = reflexiveVerbsData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
+    const reflexiveVerbs = reflexiveVerbsData.length;
     const reflexiveTotal = reflexiveVerbsData.length;
     const festeVerben = festeVerbenData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
 
@@ -697,7 +698,7 @@ export default function AnkiiSpeaking({
       counts.all += editedTechTermsData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
     }
     if (priorityFilters.includes(7)) {
-      counts.all += reflexiveVerbsData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
+      counts.all += reflexiveVerbsData.length;
     }
     if (priorityFilters.includes(8)) {
       counts.all += festeVerbenData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
@@ -4222,7 +4223,7 @@ export default function AnkiiSpeaking({
                   <span>🔄</span> Reflexive Verbs
                 </div>
                 <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                  {priorityCounts.reflexiveVerbs} / {priorityCounts.reflexiveTotal} active
+                  {priorityCounts.reflexiveVerbs} cards
                 </div>
               </button>
 
