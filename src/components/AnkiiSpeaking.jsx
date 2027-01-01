@@ -3,6 +3,7 @@ import { exportBackupFile, chooseBackupDirectory } from '../utils/backupStorage'
 import { wakeLockManager } from '../utils/wakeLockManager';
 import { WORD_CHUNKS_DATA } from '../data/wordChunksData';
 import { TECH_TERMS_DATA } from '../data/techTermsData';
+import { FIXED_VERBS_GROUPS } from '../data/fixedVerbsData';
 import { applyWordEditsToList, getWordEditKey } from '../utils/wordEdits';
 import { mergeCustomWordsIntoList } from '../utils/customWords';
 
@@ -92,6 +93,27 @@ export default function AnkiiSpeaking({
     if (deletedTechTermsSet.size === 0) return allTechTermsData;
     return allTechTermsData.filter(item => !deletedTechTermsSet.has(getWordEditKey(item)));
   }, [allTechTermsData, deletedTechTermsSet]);
+
+  const reflexiveVerbsData = useMemo(() => {
+    const raw = Array.isArray(vocabData?.reflexive) ? vocabData.reflexive : [];
+    return raw.map(item => ({ ...item, category: 'reflexive', priority: 7 }));
+  }, [vocabData]);
+
+  const festeVerbenData = useMemo(() => {
+    const list = [];
+    FIXED_VERBS_GROUPS.forEach(group => {
+      (group.verbs || []).forEach(v => {
+        list.push({
+          word: `${v.verb} ${v.prep} (+ ${v.case})`,
+          meaning: `${v.meaning}${v.daWo ? ` · ${v.daWo}` : ''}`,
+          category: 'feste-verben',
+          priority: 8,
+          examples: v.example ? [{ de: v.example, en: v.exampleEn || '' }] : []
+        });
+      });
+    });
+    return list;
+  }, []);
   // Pre-session filter state
   const [priorityFilters, setPriorityFilters] = useState([1]); // Only High (1) by default
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -510,6 +532,21 @@ export default function AnkiiSpeaking({
       });
     }
 
+    if (priorityFilters.includes(7) && selectedCategory === 'all') {
+      const seenWords = new Set(pool.map(i => (i.word || '').toLowerCase()));
+      reflexiveVerbsData.forEach(item => {
+        if (!seenWords.has((item.word || '').toLowerCase())) {
+          pool.push({ ...item, category: 'reflexive', priority: 7 });
+        }
+      });
+    }
+
+    if (priorityFilters.includes(8) && selectedCategory === 'all') {
+      festeVerbenData.forEach(item => {
+        pool.push({ ...item, category: 'feste-verben', priority: 8 });
+      });
+    }
+
     // Filter by selected priorities AND exclude deleted words
     return pool.filter(item => {
       const p = item.priority || 1;
@@ -517,7 +554,7 @@ export default function AnkiiSpeaking({
       const isDeleted = deletedWordsSet.has(item.word.toLowerCase());
       return isPriority && !isDeleted;
     });
-  }, [vocabData, selectedCategory, priorityFilters, deletedWordsSet, editedChunksData, editedTechTermsData]);
+  }, [vocabData, selectedCategory, priorityFilters, deletedWordsSet, editedChunksData, editedTechTermsData, reflexiveVerbsData, festeVerbenData]);
 
   // Lookup map for fast retrieval of full word cards (meaning, category, examples) from vocabData
   const allVocabMap = useMemo(() => {
@@ -557,8 +594,14 @@ export default function AnkiiSpeaking({
         }
       }
     });
+    festeVerbenData.forEach(item => {
+      if (item && item.word) {
+        const key = item.word.toLowerCase().trim();
+        map.set(key, { ...item, category: 'feste-verben', priority: 8 });
+      }
+    });
     return map;
-  }, [vocabData, editedChunksData, allTechTermsData]);
+  }, [vocabData, editedChunksData, allTechTermsData, festeVerbenData]);
 
   const getCardForWord = useCallback((wordEntry) => {
     if (!wordEntry) return null;
@@ -610,9 +653,11 @@ export default function AnkiiSpeaking({
     const chunksHigh = editedChunksData.filter(item => item.priority === 4 && !deletedWordsSet.has(item.word.toLowerCase())).length;
     const chunksLow = editedChunksData.filter(item => item.priority === 5 && !deletedWordsSet.has(item.word.toLowerCase())).length;
     const techTerms = editedTechTermsData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
+    const reflexiveVerbs = reflexiveVerbsData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
+    const festeVerben = festeVerbenData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
 
-    return { high, med, low, chunksHigh, chunksLow, techTerms, total: pool.length + chunksHigh + chunksLow + techTerms };
-  }, [vocabData, selectedCategory, deletedWordsSet, editedChunksData, editedTechTermsData]);
+    return { high, med, low, chunksHigh, chunksLow, techTerms, reflexiveVerbs, festeVerben, total: pool.length + chunksHigh + chunksLow + techTerms + festeVerben };
+  }, [vocabData, selectedCategory, deletedWordsSet, editedChunksData, editedTechTermsData, reflexiveVerbsData, festeVerbenData]);
 
   // Category counts breakdown respecting active priorityFilters and excluding deleted words
   const categoryCounts = useMemo(() => {
@@ -637,8 +682,14 @@ export default function AnkiiSpeaking({
     if (priorityFilters.includes(6)) {
       counts.all += editedTechTermsData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
     }
+    if (priorityFilters.includes(7)) {
+      counts.all += reflexiveVerbsData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
+    }
+    if (priorityFilters.includes(8)) {
+      counts.all += festeVerbenData.filter(item => !deletedWordsSet.has(item.word.toLowerCase())).length;
+    }
     return counts;
-  }, [vocabData, priorityFilters, deletedWordsSet, editedChunksData, editedTechTermsData]);
+  }, [vocabData, priorityFilters, deletedWordsSet, editedChunksData, editedTechTermsData, reflexiveVerbsData, festeVerbenData]);
 
   // Stats breakdown for Deleted Words (by word type/category, priority, and Category x Priority matrix)
   const deletedWordsStats = useMemo(() => {
@@ -711,7 +762,7 @@ export default function AnkiiSpeaking({
   // Toggle priority filter
   const togglePriority = (priorityNumber) => {
     const isAdding = !priorityFilters.includes(priorityNumber);
-    if (isAdding && (priorityNumber === 4 || priorityNumber === 5 || priorityNumber === 6) && selectedCategory !== 'all') {
+    if (isAdding && (priorityNumber === 4 || priorityNumber === 5 || priorityNumber === 6 || priorityNumber === 7 || priorityNumber === 8) && selectedCategory !== 'all') {
       setSelectedCategory('all');
     }
     setPriorityFilters(prev => {
@@ -4135,6 +4186,56 @@ export default function AnkiiSpeaking({
                   {priorityCounts.techTerms} cards
                 </div>
               </button>
+
+              {/* Reflexive Verbs */}
+              <button
+                type="button"
+                onClick={() => togglePriority(7)}
+                className={`ankii-priority-btn ${priorityFilters.includes(7) ? 'active' : ''}`}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  padding: '14px 10px',
+                  borderRadius: '14px',
+                  border: priorityFilters.includes(7) ? '2px solid rgba(236, 72, 153, 0.65)' : '1px solid var(--border-color)',
+                  background: priorityFilters.includes(7) ? 'rgba(236, 72, 153, 0.14)' : 'rgba(255,255,255,0.02)',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: '700', color: priorityFilters.includes(7) ? '#f472b6' : 'var(--text-secondary)' }}>
+                  <span>🔄</span> Reflexive Verbs
+                </div>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                  {priorityCounts.reflexiveVerbs} cards
+                </div>
+              </button>
+
+              {/* Feste Verben (Verb + Preposition) */}
+              <button
+                type="button"
+                onClick={() => togglePriority(8)}
+                className={`ankii-priority-btn ${priorityFilters.includes(8) ? 'active' : ''}`}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  padding: '14px 10px',
+                  borderRadius: '14px',
+                  border: priorityFilters.includes(8) ? '2px solid rgba(249, 115, 22, 0.65)' : '1px solid var(--border-color)',
+                  background: priorityFilters.includes(8) ? 'rgba(249, 115, 22, 0.14)' : 'rgba(255,255,255,0.02)',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: '700', color: priorityFilters.includes(8) ? '#fb923c' : 'var(--text-secondary)' }}>
+                  <span>🔗</span> Feste Verben
+                </div>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                  {priorityCounts.festeVerben} cards
+                </div>
+              </button>
             </div>
           </div>
 
@@ -5453,7 +5554,7 @@ export default function AnkiiSpeaking({
                     currentCard.priority === 5 ? 'rgba(99, 102, 241, 0.25)' :
                       currentCard.priority === 6 ? 'rgba(6, 182, 212, 0.25)' : 'rgba(239, 68, 68, 0.25)'}`
             }}>
-              {currentCard.priority === 4 ? '🧩 Chunk · High' : currentCard.priority === 5 ? '🧩 Chunk · Low' : currentCard.priority === 6 ? '💻 Tech' : `⚡ P${currentCard.priority}`}
+              {currentCard.priority === 4 ? '🧩 Chunk · High' : currentCard.priority === 5 ? '🧩 Chunk · Low' : currentCard.priority === 6 ? '💻 Tech' : currentCard.priority === 7 ? '🔄 Reflexive' : currentCard.priority === 8 ? '🔗 Feste Verben' : `⚡ P${currentCard.priority}`}
             </span>
           )}
         </div>
