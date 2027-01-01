@@ -689,7 +689,7 @@ Return JSON with this exact structure:
               <span>💼</span> Interview Informal Talk
             </h3>
             <p style={{ margin: '3px 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
-              75 realistic SWE interview questions with multi-turn interviewer follow-ups
+              105 realistic SWE &amp; tech interview questions with multi-turn follow-ups
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -846,6 +846,33 @@ Return JSON with this exact structure:
                 style={{ padding: '5px 10px', fontSize: '12px', opacity: safeIndex === 0 ? 0.4 : 1 }}
               >
                 ← Prev
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (filteredQuestions.length <= 1) return;
+                  const unpracticedIndices = filteredQuestions
+                    .map((q, idx) => (idx !== safeIndex && !practicedIds.includes(q.id) ? idx : -1))
+                    .filter(idx => idx >= 0);
+                  const pool = unpracticedIndices.length > 0
+                    ? unpracticedIndices
+                    : filteredQuestions.map((_, idx) => idx).filter(idx => idx !== safeIndex);
+                  const nextIdx = pool[Math.floor(Math.random() * pool.length)];
+                  handleSelectQuestion(nextIdx);
+                }}
+                disabled={filteredQuestions.length <= 1}
+                className="nav-button"
+                style={{
+                  padding: '5px 10px',
+                  fontSize: '12px',
+                  opacity: filteredQuestions.length <= 1 ? 0.4 : 1,
+                  background: 'rgba(139, 92, 246, 0.16)',
+                  border: '1px solid rgba(139, 92, 246, 0.45)',
+                  color: '#ddd6fe'
+                }}
+                title="Pick a random question from the selected category"
+              >
+                🎲 Random
               </button>
               <button
                 type="button"

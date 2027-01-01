@@ -33,6 +33,13 @@ export const INTERVIEW_INFORMAL_CATEGORIES = [
     "label": "Warm-Up Small Talk & Reverse Questions",
     "shortLabel": "Small Talk & Questions",
     "goal": "Sound natural, friendly, and relaxed before and after the hard technical questions."
+  },
+  {
+    "id": "tech_questions",
+    "icon": "💻",
+    "label": "Tech Questions (TS/JS, Node.js, DB, React & System Design)",
+    "shortLabel": "Tech Questions",
+    "goal": "Explain core practical concepts in TypeScript, JavaScript, Node.js, databases, React, and system design clearly at B1/B2 level."
   }
 ];
 
@@ -1094,5 +1101,403 @@ export const INTERVIEW_INFORMAL_QUESTIONS = [
       "So bekomme ich den Kopf schnell wieder frei."
     ],
     "starHooks": []
+  },
+  {
+    "id": "tq_1",
+    "categoryId": "tech_questions",
+    "questionDe": "Was ist der Unterschied zwischen let, const und var in JavaScript – und was nutzen Sie im Alltag?",
+    "questionEn": "What is the difference between let, const, and var in JavaScript – and what do you use day-to-day?",
+    "focusHint": "Focus on block scope vs. function scope, reassignment, and defaulting to const.",
+    "starterChunks": [
+      "Im Alltag benutze ich meistens const, und nur let, wenn ...",
+      "Der Hauptunterschied liegt im Scope: ...",
+      "var vermeide ich heute, weil es zu unerwarteten Bugs führen kann."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_2",
+    "categoryId": "tech_questions",
+    "questionDe": "Was ist der Unterschied zwischen Promises und async/await in JavaScript?",
+    "questionEn": "What is the difference between Promises and async/await in JavaScript?",
+    "focusHint": "Mention that async/await is cleaner syntax on top of Promises and works nicely with try/catch.",
+    "starterChunks": [
+      "Im Grunde genommen ist async/await nur eine lesbarere Schreibweise für ...",
+      "Mit try und catch kann ich Fehler sehr sauber abfangen.",
+      "Dadurch sieht asynchroner Code fast wie normaler synchroner Code aus."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_3",
+    "categoryId": "tech_questions",
+    "questionDe": "Warum sollte man in JavaScript fast immer === statt == benutzen?",
+    "questionEn": "Why should you almost always use === instead of == in JavaScript?",
+    "focusHint": "Contrast strict equality (value + type) vs. automatic type coercion.",
+    "starterChunks": [
+      "Mit drei Gleichheitszeichen werden Wert und Typ geprüft.",
+      "Bei == wandelt JavaScript die Typen automatisch um, und das ...",
+      "Deshalb sorgt === dafür, dass der Code berechenbarer bleibt."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_4",
+    "categoryId": "tech_questions",
+    "questionDe": "Was ist der Unterschied zwischen interface und type in TypeScript?",
+    "questionEn": "What is the difference between interface and type in TypeScript?",
+    "focusHint": "Keep it practical: both describe shapes; interface is great for objects/extending, type is more flexible for unions.",
+    "starterChunks": [
+      "Für normale Objekte sind beide sehr ähnlich.",
+      "Ein type ist flexibler, weil man damit auch Union Types bauen kann.",
+      "Ein interface kann man dagegen einfach erweitern oder zusammenführen."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_5",
+    "categoryId": "tech_questions",
+    "questionDe": "Was ist der Unterschied zwischen any und unknown in TypeScript?",
+    "questionEn": "What is the difference between any and unknown in TypeScript?",
+    "focusHint": "Say that any turns off type checking, while unknown forces you to check the type first.",
+    "starterChunks": [
+      "Mit any schaltet man die Typprüfung im Prinzip komplett ab.",
+      "unknown ist die sicherere Alternative, weil man vor der Nutzung prüfen muss ...",
+      "Ich benutze unknown vor allem bei externen API-Antworten."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_6",
+    "categoryId": "tech_questions",
+    "questionDe": "Wie funktioniert der Event Loop in JavaScript ganz einfach erklärt?",
+    "questionEn": "How does the Event Loop in JavaScript work, explained simply?",
+    "focusHint": "Single main thread, async tasks wait outside, Event Loop pushes callbacks back when stack is free.",
+    "starterChunks": [
+      "JavaScript hat nur einen Haupt-Thread.",
+      "Langsame Aufgaben wie API-Calls laufen im Hintergrund weiter.",
+      "Sobald sie fertig sind, schiebt der Event Loop das Ergebnis zurück."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_7",
+    "categoryId": "tech_questions",
+    "questionDe": "Wofür eignet sich Node.js besonders gut – und wofür eher weniger?",
+    "questionEn": "What is Node.js especially good for – and what is it less suited for?",
+    "focusHint": "Great for I/O-heavy APIs/real-time; weaker for heavy CPU computation.",
+    "starterChunks": [
+      "Node.js ist vor allem bei I/O-lastigen Anwendungen stark, wie zum Beispiel ...",
+      "Für sehr CPU-intensive Aufgaben ist es dagegen weniger ideal, weil ...",
+      "Ein großer Vorteil ist, dass Frontend und Backend dieselbe Sprache nutzen."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_8",
+    "categoryId": "tech_questions",
+    "questionDe": "Was ist Middleware in Express oder Node.js, und wofür benutzt man sie?",
+    "questionEn": "What is middleware in Express or Node.js, and what do you use it for?",
+    "focusHint": "Functions running between request and response: auth, logging, validation, error handling.",
+    "starterChunks": [
+      "Middleware läuft zwischen der Anfrage und der eigentlichen Antwort.",
+      "Typische Beispiele sind Authentifizierung, Logging oder ...",
+      "Mit next() gibt man die Anfrage einfach an den nächsten Schritt weiter."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_9",
+    "categoryId": "tech_questions",
+    "questionDe": "Wie gehen Sie in einer Node.js-API sauber mit Fehlern bei asynchronen Anfragen um?",
+    "questionEn": "How do you cleanly handle errors in async requests in a Node.js API?",
+    "focusHint": "Use try/catch, pass errors to a central error handler, return clear status codes without leaking stack traces.",
+    "starterChunks": [
+      "Ich fange Fehler mit try/catch ab und leite sie an einen zentralen Error-Handler weiter.",
+      "Der Client bekommt eine klare Fehlermeldung und den passenden Statuscode.",
+      "Die technischen Details schreibe ich nur in die Logs."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_10",
+    "categoryId": "tech_questions",
+    "questionDe": "Welche HTTP-Statuscodes sind in einer REST-API am wichtigsten – und was ist der Unterschied zwischen 401 und 403?",
+    "questionEn": "Which HTTP status codes matter most in a REST API – and what is the difference between 401 and 403?",
+    "focusHint": "Mention 200, 201, 400, 404, 500, and 401 (not logged in) vs. 403 (logged in, no permission).",
+    "starterChunks": [
+      "Kurz gesagt bedeutet 401, dass der Nutzer nicht eingeloggt ist.",
+      "403 heißt dagegen, er ist eingeloggt, hat aber keine Berechtigung.",
+      "Für erfolgreiche POST-Anfragen benutze ich meistens 201."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_11",
+    "categoryId": "tech_questions",
+    "questionDe": "Wie schützen Sie API-Keys und Zugangsdaten in einem Node.js-Projekt?",
+    "questionEn": "How do you protect API keys and credentials in a Node.js project?",
+    "focusHint": "Never commit secrets to Git; use env vars or a secret manager.",
+    "starterChunks": [
+      "Geheimnisse kommen bei mir niemals direkt in den Code oder nach Git.",
+      "Lokal nutze ich eine .env-Datei, die in .gitignore steht.",
+      "In Production liegen die Keys in Umgebungsvariablen oder einem Secret Manager."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_12",
+    "categoryId": "tech_questions",
+    "questionDe": "Wie würden Sie eine API-Antwort mit 50.000 Einträgen sinnvoll ausliefern?",
+    "questionEn": "How would you sensibly return an API response that has 50,000 records?",
+    "focusHint": "Use pagination (limit/offset or cursor) plus filtering and sorting on the server.",
+    "starterChunks": [
+      "Ich würde niemals alle 50.000 Einträge auf einmal zurückgeben.",
+      "Stattdessen baue ich Pagination ein, zum Beispiel mit limit und cursor.",
+      "Außerdem sollte die Datenbank direkt filtern und sortieren."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_13",
+    "categoryId": "tech_questions",
+    "questionDe": "Was ist der Unterschied zwischen einem Primary Key und einem Foreign Key in einer Datenbank?",
+    "questionEn": "What is the difference between a primary key and a foreign key in a database?",
+    "focusHint": "Primary key uniquely identifies a row; foreign key links to another table's primary key.",
+    "starterChunks": [
+      "Ein Primary Key identifiziert jede Zeile eindeutig.",
+      "Ein Foreign Key verweist auf den Primary Key einer anderen Tabelle.",
+      "Damit verbindet man Tabellen sauber miteinander."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_14",
+    "categoryId": "tech_questions",
+    "questionDe": "Was ist der Unterschied zwischen einem INNER JOIN und einem LEFT JOIN in SQL?",
+    "questionEn": "What is the difference between an INNER JOIN and a LEFT JOIN in SQL?",
+    "focusHint": "INNER returns only matching rows; LEFT keeps all rows from the left table.",
+    "starterChunks": [
+      "Ein INNER JOIN liefert nur Zeilen, die in beiden Tabellen zusammenpassen.",
+      "Ein LEFT JOIN behält alle Zeilen aus der linken Tabelle.",
+      "Wenn es rechts keinen Treffer gibt, stehen dort einfach NULL-Werte."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_15",
+    "categoryId": "tech_questions",
+    "questionDe": "Was macht ein Datenbank-Index – und hat er auch Nachteile?",
+    "questionEn": "What does a database index do – and does it also have downsides?",
+    "focusHint": "Book index analogy: faster reads, slightly slower writes and extra storage.",
+    "starterChunks": [
+      "Ein Index funktioniert ähnlich wie ein Inhaltsverzeichnis im Buch.",
+      "Dadurch werden Leseabfragen viel schneller.",
+      "Der Nachteil ist, dass Schreiben etwas langsamer wird und mehr Speicher nötig ist."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_16",
+    "categoryId": "tech_questions",
+    "questionDe": "Was ist eine Datenbank-Transaktion, und warum ist sie bei Geld oder Buchungen so wichtig?",
+    "questionEn": "What is a database transaction, and why is it so important for money or bookings?",
+    "focusHint": "All-or-nothing principle: if step 2 fails, step 1 is rolled back.",
+    "starterChunks": [
+      "Bei einer Transaktion gilt das Alles-oder-nichts-Prinzip.",
+      "Wenn zum Beispiel ein Schritt fehlschlägt, wird alles wieder zurückgerollt.",
+      "Das verhindert, dass Daten halb gespeichert und inkonsistent sind."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_17",
+    "categoryId": "tech_questions",
+    "questionDe": "Was versteht man unter dem N+1-Query-Problem, und wie löst man es?",
+    "questionEn": "What is the N+1 query problem, and how do you solve it?",
+    "focusHint": "1 query for parent list + N extra queries in a loop; fix with JOIN, IN clause, or DataLoader.",
+    "starterChunks": [
+      "Das passiert, wenn man erst eine Liste lädt und dann für jedes Element eine eigene Query macht.",
+      "Dadurch hat man plötzlich hunderte Datenbankabfragen statt einer.",
+      "Lösen kann man das mit einem JOIN oder zum Beispiel einem DataLoader."
+    ],
+    "starHooks": [
+      "MTree: GraphQL + DataLoader"
+    ]
+  },
+  {
+    "id": "tq_18",
+    "categoryId": "tech_questions",
+    "questionDe": "Wann sollte man Daten cachen statt sie jedes Mal aus der Datenbank zu laden?",
+    "questionEn": "When should you cache data instead of loading it from the database every time?",
+    "focusHint": "Frequently read, rarely changed data; mention TTL and invalidation.",
+    "starterChunks": [
+      "Caching lohnt sich vor allem bei Daten, die oft gelesen aber selten geändert werden.",
+      "Dadurch entlasten wir die Datenbank und antworten schneller.",
+      "Man muss nur auf eine sinnvolle TTL oder saubere Invalidierung achten."
+    ],
+    "starHooks": [
+      "MogoTrade: Redis caching & fallback"
+    ]
+  },
+  {
+    "id": "tq_19",
+    "categoryId": "tech_questions",
+    "questionDe": "Was ist der Unterschied zwischen Props und State in React?",
+    "questionEn": "What is the difference between props and state in React?",
+    "focusHint": "Props come from parent (read-only); state lives inside the component and triggers re-renders.",
+    "starterChunks": [
+      "Props kommen von außen von der Elternkomponente und sind nur lesbar.",
+      "State gehört zur Komponente selbst und kann sich ändern.",
+      "Wenn sich der State ändert, rendert React die Komponente neu."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_20",
+    "categoryId": "tech_questions",
+    "questionDe": "Wofür benutzt man useEffect in React, und was macht das Dependency Array?",
+    "questionEn": "What do you use useEffect for in React, and what does the dependency array do?",
+    "focusHint": "Side effects (fetching, timers, listeners) + controlling when the effect re-runs.",
+    "starterChunks": [
+      "useEffect nutze ich für Seiteneffekte wie API-Calls oder Event-Listener.",
+      "Das Dependency Array bestimmt, wann der Effekt erneut ausgeführt wird.",
+      "Bei einem leeren Array läuft er nur einmal beim ersten Rendern."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_21",
+    "categoryId": "tech_questions",
+    "questionDe": "Warum braucht React in Listen ein eindeutiges key-Attribut statt dem Array-Index?",
+    "questionEn": "Why does React need a unique key prop in lists instead of the array index?",
+    "focusHint": "Helps React track which item changed/moved/was deleted; index breaks on reorder/delete.",
+    "starterChunks": [
+      "React nutzt das key, um jedes Element in der Liste wiederzuerkennen.",
+      "Wenn man den Index nimmt und ein Element löscht, verschieben sich alle anderen.",
+      "Deshalb nehme ich immer eine stabile ID aus den Daten."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_22",
+    "categoryId": "tech_questions",
+    "questionDe": "Wie verhindern Sie unnötige Re-Renders in einer React-Anwendung?",
+    "questionEn": "How do you prevent unnecessary re-renders in a React application?",
+    "focusHint": "Keep state local, split components, and only add useMemo/useCallback/memo when actually needed.",
+    "starterChunks": [
+      "Zuerst halte ich den State so lokal wie möglich.",
+      "Bei teuren Berechnungen oder großen Listen helfen useMemo oder React.memo.",
+      "Ich optimiere aber erst, wenn ich wirklich ein Performance-Problem sehe."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_23",
+    "categoryId": "tech_questions",
+    "questionDe": "Was ist der Unterschied zwischen einer kontrollierten und einer unkontrollierten Formular-Komponente in React?",
+    "questionEn": "What is the difference between a controlled and an uncontrolled form component in React?",
+    "focusHint": "Controlled = React state is source of truth; uncontrolled = DOM / ref holds value.",
+    "starterChunks": [
+      "Bei einer kontrollierten Komponente liegt der Wert im React-State.",
+      "Das macht Validierung und Live-Feedback sehr einfach.",
+      "Bei einer unkontrollierten Komponente liest man den Wert erst über eine Ref aus."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_24",
+    "categoryId": "tech_questions",
+    "questionDe": "Wann reichen Props aus, und wann nutzen Sie in React Context oder ein State-Management-Tool?",
+    "questionEn": "When are props enough, and when do you use Context or a state management tool in React?",
+    "focusHint": "Simple parent-child -> props; global data (theme, auth, user) across many levels -> Context/Zustand.",
+    "starterChunks": [
+      "Für ein bis zwei Ebenen reichen normale Props völlig aus.",
+      "Wenn Daten wie der eingeloggte User überall gebraucht werden, nehme ich Context.",
+      "So vermeide ich nerviges Prop Drilling über viele Komponenten."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_25",
+    "categoryId": "tech_questions",
+    "questionDe": "Was passiert im Hintergrund, wenn Sie eine URL im Browser eingeben und Enter drücken?",
+    "questionEn": "What happens behind the scenes when you type a URL in the browser and hit Enter?",
+    "focusHint": "Keep it high level: DNS lookup → HTTPS/TLS → server/API → DB → response → browser renders.",
+    "starterChunks": [
+      "Zuerst löst DNS den Domainnamen in eine IP-Adresse auf.",
+      "Dann schickt der Browser eine HTTPS-Anfrage an den Server.",
+      "Der Server holt die Daten aus der Datenbank, schickt sie zurück und der Browser rendert die Seite."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_26",
+    "categoryId": "tech_questions",
+    "questionDe": "Was macht ein Load Balancer, und warum ist er bei mehreren Servern wichtig?",
+    "questionEn": "What does a load balancer do, and why is it important with multiple servers?",
+    "focusHint": "Distributes incoming traffic across healthy servers; avoids overloading one machine.",
+    "starterChunks": [
+      "Ein Load Balancer verteilt die eingehenden Anfragen auf mehrere Server.",
+      "Wenn ein Server ausfällt, schickt er den Traffic einfach an die anderen.",
+      "Dadurch bleibt die Anwendung stabil und schneller."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_27",
+    "categoryId": "tech_questions",
+    "questionDe": "Was bedeutet es, wenn ein Backend-Server \"stateless\" ist – und warum ist das praktisch?",
+    "questionEn": "What does it mean when a backend server is stateless – and why is that practical?",
+    "focusHint": "No session stored in server RAM; any server can handle any request, easy to scale.",
+    "starterChunks": [
+      "Stateless heißt, dass der Server keinen Zustand im eigenen Arbeitsspeicher behält.",
+      "Daten wie Sessions oder Tokens liegen stattdessen zentral, zum Beispiel in Redis.",
+      "Dadurch kann jeder Server jede Anfrage übernehmen, und Skalieren wird viel einfacher."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_28",
+    "categoryId": "tech_questions",
+    "questionDe": "Wann würden Sie im System Design eine Message Queue wie SQS oder RabbitMQ einsetzen?",
+    "questionEn": "When would you use a message queue like SQS or RabbitMQ in system design?",
+    "focusHint": "Decouple slow or spiky background work (emails, reports, uploads) so the API replies quickly.",
+    "starterChunks": [
+      "Eine Queue nutze ich, wenn eine Aufgabe nicht sofort fertig sein muss.",
+      "Zum Beispiel kann die API sofort antworten und ein Worker verschickt später die E-Mail.",
+      "Außerdem fängt die Queue Lastspitzen sehr gut ab."
+    ],
+    "starHooks": [
+      "Upland: AWS SNS/SQS async processing"
+    ]
+  },
+  {
+    "id": "tq_29",
+    "categoryId": "tech_questions",
+    "questionDe": "Warum starten viele kleine Teams lieber mit einem Monolithen statt direkt mit Microservices?",
+    "questionEn": "Why do many small teams prefer starting with a monolith instead of jumping straight into microservices?",
+    "focusHint": "Simpler deployment, debugging, and refactors early on; split later when team/scale demands it.",
+    "starterChunks": [
+      "Ein Monolith ist am Anfang viel einfacher zu entwickeln, zu debuggen und zu deployen.",
+      "Microservices bringen zusätzlich Netzwerk-Komplexität und mehr Wartungsaufwand.",
+      "Deshalb würde ich erst modular starten und später gezielt aufteilen."
+    ],
+    "starHooks": []
+  },
+  {
+    "id": "tq_30",
+    "categoryId": "tech_questions",
+    "questionDe": "Wie machen Sie Ihr Backend robuster, wenn eine externe API manchmal langsam ist oder ausfällt?",
+    "questionEn": "How do you make your backend more resilient when an external API is sometimes slow or down?",
+    "focusHint": "Timeouts, retries with backoff, fallback/cached data, and good logging.",
+    "starterChunks": [
+      "Ich setze immer klare Timeouts, damit keine Anfrage ewig hängt.",
+      "Bei kurzen Fehlern helfen Retries mit kleinem Abstand.",
+      "Und für kritische Daten habe ich gern einen Fallback, zum Beispiel aus Redis."
+    ],
+    "starHooks": [
+      "MogoTrade: QuoteMedia outage → Redis fallback"
+    ]
   }
 ];
