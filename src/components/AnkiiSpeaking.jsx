@@ -538,9 +538,17 @@ export default function AnkiiSpeaking({
     }
 
     if (priorityFilters.includes(7) && selectedCategory === 'all') {
-      const seenWords = new Set(pool.map(i => (i.word || '').toLowerCase()));
+      const existingPriority7 = new Set(
+        pool.filter(i => i.priority === 7).map(i => (i.word || '').toLowerCase())
+      );
+      const alreadyMatching = new Set(
+        pool
+          .filter(i => priorityFilters.includes(i.priority || 1))
+          .map(i => (i.word || '').toLowerCase())
+      );
       reflexiveVerbsData.forEach(item => {
-        if (!seenWords.has((item.word || '').toLowerCase())) {
+        const key = (item.word || '').toLowerCase();
+        if (!existingPriority7.has(key) && !alreadyMatching.has(key)) {
           pool.push({ ...item, category: 'reflexive', priority: 7 });
         }
       });
